@@ -1,5 +1,7 @@
 # Film Stock Tracker
 
+![The My stock tab in dark mode: the file and theme bar, the search box and filter chips, a pinned favourites strip, then films grouped by storage location with quantity steppers and exposure counts.](docs/filmstock-main.png)
+
 This is a personal web app to help keep track of my film stocks. It is currently an html page that reads a csv file from the project root. It will eventually integrate with Google Sheets using clasp to deploy App Script.
 
 ## Table of contents
@@ -551,4 +553,5 @@ In build order: the data, then the transport, then the safety net.
 | `appsscript.json` | Apps Script manifest. |
 | `.claspignore` | What stays out of the pushed Apps Script project. |
 | `test-sheets.js` | `node test-sheets.js` — runs `Code.gs` over a messy fixture and over the CSV above, with the CSV's expected numbers recomputed from the file itself. |
+| `docs/filmstock-main.png` | The picture at the top of this file: the My stock tab in dark mode, shot in a headless browser at 1280 wide. |
 | `.agent/conventions.md` | House rules for editing this folder — UI copy, code, and how to test. |
