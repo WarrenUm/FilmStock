@@ -31,9 +31,9 @@ class Range {
   setNumberFormat(){ return this; }
 }
 class Sheet {
-  constructor(name){ this.name = name; this.data = []; }
+  constructor(name){ this.name = name; this.data = []; this.maxRows = 1000; }  /* 1000, as a new tab has */
   getName(){ return this.name; }
-  getMaxRows(){ return Math.max(this.data.length, 1000); }
+  getMaxRows(){ return this.maxRows; }
   getDataRange(){
     const cols = Math.max(1, ...this.data.map(r => r.length));
     return new Range(this, 0, 0, Math.max(this.data.length, 1), cols);
@@ -48,8 +48,8 @@ class Sheet {
     }
     return new Range(this, a - 1, b - 1, c || 1, d || 1);
   }
-  clear(){ this.data = []; return this; }
-  insertRowsAfter(){ return this; }
+  clear(){ this.data = []; return this; }        /* clears the cells, keeps the tab's size */
+  insertRowsAfter(){ this.maxRows += arguments[1] || 0; return this; }
   setFrozenRows(){ return this; }
   setColumnWidth(){ return this; }
   setDataValidation(){ return this; }
@@ -422,6 +422,33 @@ ok('the menu, the Drive import and the A1 import all reach the same importer', (
   api.importFromA1();
   return fromDrive && inv0 === want.holdings && api.inventory().holdings.length === want.holdings &&
          alerts.some(a => /Imported exampleFilmStock.csv/.test(a));
+})());
+
+
+/* ---------- 12. the tabs must not swell every time something is saved ---------- */
+const sizes = () => { const o = {}; SS.sheets.forEach((s, name) => { o[name] = s.getMaxRows(); }); return o; };
+const firstSize = sizes();
+api.writeModel_(api.readModel_());
+const afterSave = sizes();
+api.writeModel_(api.readModel_());
+api.writeModel_(api.readModel_());
+const afterThreeSaves = sizes();
+ok('saving twice adds no rows, and a third time neither',
+   JSON.stringify(firstSize) === JSON.stringify(afterSave) &&
+   JSON.stringify(afterSave) === JSON.stringify(afterThreeSaves),
+   {first: firstSize, after: afterSave, third: afterThreeSaves});
+ok('a tab already big enough for the data is left at its size', (() => {
+  const rows = api.readModel_().holdings.length;
+  return api.readModel_().holdings.length < 1000 && SS.getSheetByName('Holdings').getMaxRows() === 1000;
+})());
+ok('a model too big for the tab grows it to exactly header + data + spare rows', (() => {
+  const m = api.readModel_(), many = [];
+  for(let i = 0; i < 1200; i++){ const h = m.holdings[i % m.holdings.length]; many.push({...h, id: h.id + '-' + i}); }
+  m.holdings = many;
+  api.writeModel_(m);
+  const grown = SS.getSheetByName('Holdings').getMaxRows();
+  api.writeModel_(api.readModel_());
+  return grown === 1200 + 101 && SS.getSheetByName('Holdings').getMaxRows() === grown;
 })());
 
 console.log(res.join('\n'));

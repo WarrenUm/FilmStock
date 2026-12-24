@@ -343,12 +343,15 @@ function writeModel_(m){
 }
 
 const DATA_ROW = 2;    /* row 1 is always the header, so the tabs can be read and edited by hand too */
+const SPARE_ROWS = 100; /* blank rows left under the data, so typing a row in by hand still works */
 
 /** Replace a tab's contents wholesale: one lock, one write, no half-applied edit. */
 function put_(name, header, rows, firstDataRow){
   const sh = sheet_(name);
-  const need = Math.max(rows.length, sh.getMaxRows() - (firstDataRow - 1));
-  if(sh.getMaxRows() < need + 100) sh.insertRowsAfter(sh.getMaxRows(), need + 100 - sh.getMaxRows());
+  /* Sized against the data, never against the tab's current row count. Sizing against that made every
+     save add 99 more rows on top, so a spreadsheet swelled by a hundred rows each time it was saved. */
+  const need = firstDataRow - 1 + rows.length + SPARE_ROWS;
+  if(sh.getMaxRows() < need) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows());
   sh.clear();
   sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold');
   if(rows.length) sh.getRange(firstDataRow, 1, rows.length, header.length).setValues(rows);

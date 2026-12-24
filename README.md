@@ -99,6 +99,9 @@ section above the location groups, with its rolls totalled across every location
 view preference, so it does not touch the inventory columns, and it follows the film if you later
 rename it in the catalog. **Clear favorites** (top right) empties the section.
 
+A loaded file has the last word on pins: `Favorite` is read as what the file says, so a film the file
+leaves unpinned comes unpinned. A file with no `Favorite` column at all leaves your pins as they are.
+
 ### Adding, moving and removing film
 
 - **Add film to inventory** (blue button, or **Add roll** on a catalog row): pick a film from the
@@ -112,8 +115,9 @@ rename it in the catalog. **Clear favorites** (top right) empties the section.
   bulk feet are still typed. See [Roll formats](#roll-formats).
 - **Move**: choose how many rolls and where to. Moving fewer than the line holds splits it into two
   lines, which is how the same film ends up in two places with different expiry dates.
-- **✕ on a row** deletes just that line (a "used them up" act). It never touches the catalog entry,
-  so the film is still there to add again later.
+- **✕ on a row** deletes just that line (a "used them up" act), and the toast that follows carries an
+  **Undo** that puts it back where it stood. It never touches the catalog entry, so the film is still
+  there to add again later.
 
 ## Catalog
 
@@ -188,12 +192,16 @@ system; choice is remembered.
 **In the browser** (`localStorage`, per folder location, nothing leaves the machine): every quantity,
 move, split, added line and deleted line, catalog edits, custom fields, favorites, the locations you
 add and their storage classes, the theme, and the [roll-format table](#roll-formats). Reload the
-page and the collection is exactly as you left it. The status line at the top says how many changes are waiting to go into the file.
+page and the collection is exactly as you left it. The status line at the top counts the lines that
+differ from the file, counting them from the file's own contents — so after a reload it still reports
+the deletion you made, rather than announcing *no changes* over a collection that has one.
 
 **In `exampleFilmStock.csv`** once you tell the page it may write — see below.
 
-There is still no undo: deleting a line or a location is immediate. What *is* new is that the
-previously-edited file itself is a record you can reload.
+**Reset** (↺) asks before it acts: with a file attached it says the file wins, and with none it says
+that every browser edit, move, custom field and added location is about to be undone. A deleted line
+can be put back with **Undo** on its toast. The previously-edited file itself is a record you can
+reload.
 
 ### Saving to the CSV file
 
@@ -203,7 +211,7 @@ Two buttons above the header: **Load CSV** and **Save to CSV**.
 |---|---|
 | **Load CSV** | Picks `exampleFilmStock.csv` and loads the page with that data |
 | Change anything | Written to the browser immediately. If a file is attached, it is also written into that file about three-quarters of a second later. |
-| **Save to CSV** | Writes the file now. The badge next to the button counts changes that are not in the file yet. |
+| **Save to CSV** | Writes the file now. The badge next to the button counts the lines that differ from the file — gone, new, or changed — not the number of taps you made. |
 
 **Whether the page can write into your folder depends on how you opened it**
 
@@ -244,7 +252,8 @@ It lives here as source — push it with [clasp](https://github.com/google/clasp
 2. `clasp push`, open the spreadsheet, reload so the menu appears.
 3. **Film Stock ▸ Set up the tabs**. That makes *Film Stocks*, *Holdings*, *Locations*, *Frame
    Sizes* and *Import Report* with headers, widths, frozen header rows and pick-lists. Re-run it whenever you
-   like: it adds, never deletes.
+   like: it adds, never deletes. Saving does not swell the tabs: each one is sized from the data it
+   holds, plus a hundred spare rows, and a second save adds nothing.
 4. Upload `exampleFilmStock.csv` to Drive, then **Film Stock ▸ Import CSV from Drive…**. To skip
    Drive, paste the whole file into cell A1 of a blank sheet and choose
    **Film Stock ▸ Import CSV pasted into cell A1**.
@@ -492,7 +501,8 @@ Still open:
 - [x] Favorite / pin to top, with a Favorites section and totals
 - [x] Quantity steppers at the head of the row
 - [x] Move film between locations, partial moves splitting a line
-- [x] Delete a line; add a line from the catalog with expiry
+- [x] Delete a line, with an undo; add a line from the catalog with expiry
+- [x] Confirmation before Reset; a change count measured against the file rather than against clicks
 - [x] Locations CRUD, storage classes, and the move-on-delete prompt
 - [x] A user-editable frame-size table that sets 120 and 220 roll lengths, read and written both ways
 - [x] Catalog as one entry per film, with owned / out-of filters
@@ -510,6 +520,7 @@ Still open:
 - [x] Everything persisted between reloads: quantities, moves, adds, deletes, edits, custom fields,
       favorites, locations and their storage classes
 - [x] Custom fields written as their own columns; favorites as a `Favorite` column
+- [x] Favorites follow the loaded file's `Favorite` column instead of only accumulating
 - [x] One card per film whatever its roll lengths — `24 exp × 3 rolls · 36 exp × 4 rolls` — with
       rolls and exposures-added-together totals
 - [x] Roll length set when a line is added, kept per line after that; **Edit** leaves each line's
@@ -549,9 +560,9 @@ In build order: the data, then the transport, then the safety net.
 | `prototype.html` | The app. Open this. Everything is in here — styles, data, logic. |
 | `README.md` | This file: how to use the prototype, and the design it is testing. |
 | `exampleFilmStock.csv` | The store. **Load CSV** reads it; **Save to CSV** rewrites it in the app's own settled shape — 76 export rows become 73 lines once duplicate batches combine. |
-| `Code.gs` | The Google Sheets side: tabs, importer, operations, `doGet` / `doPost`. |
+| `Code.gs` | The Google Sheets side: tabs, importer, operations, `doGet` / `doPost`. Its `put_` sizes each tab from the data, so saving twice adds no rows. |
 | `appsscript.json` | Apps Script manifest. |
 | `.claspignore` | What stays out of the pushed Apps Script project. |
-| `test-sheets.js` | `node test-sheets.js` — runs `Code.gs` over a messy fixture and over the CSV above, with the CSV's expected numbers recomputed from the file itself. |
+| `test-sheets.js` | `node test-sheets.js` — runs `Code.gs` over a messy fixture and over the CSV above, with the CSV's expected numbers recomputed from the file itself. Its stand-in spreadsheet models tab row growth, which is how the 99-a-save bloat was caught. |
 | `docs/filmstock-main.png` | The picture at the top of this file: the My stock tab in dark mode, shot in a headless browser at 1280 wide. |
 | `.agent/conventions.md` | House rules for editing this folder — UI copy, code, and how to test. |

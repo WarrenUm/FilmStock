@@ -72,7 +72,7 @@
   .bar.util .ut-file{text-transform:none; letter-spacing:0; font-weight:600; font-size:.72rem;
                     overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
   .bar.util #unsaved{display:inline-block; margin-left:5px; padding:1px 6px; border-radius:9px;
-                     background:var(--bad); color:#fff; font-size:.62rem; letter-spacing:0}
+                     background:var(--bad-soft); color:var(--bad); font-size:.62rem; letter-spacing:0}
   .bar.util #unsaved[data-n="0"]{display:none}
   .brand{display:flex; align-items:center; gap:12px; min-width:0}
   .mark{
@@ -228,7 +228,7 @@
   .bar-row{display:grid; grid-template-columns:112px 1fr 46px; gap:9px; align-items:center; font-size:.8rem}
   .bar-row .lbl{color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600}
   .track{height:12px; background:var(--track); border:1px solid var(--line); border-radius:0; overflow:hidden}
-  .fill{height:100%; background:var(--accent-fill); border-radius:0; min-width:2px; transition:width .45s cubic-bezier(.2,.8,.2,1)}
+  .fill{display:block; height:100%; background:var(--accent-fill); border-radius:0; min-width:2px; transition:width .45s cubic-bezier(.2,.8,.2,1)}
   .fill.alt{background:var(--info)} .fill.warn{background:var(--warn)} .fill.bad{background:var(--usps-red)} .fill.ok{background:var(--ok)}
   .bar-row .num{text-align:right; font-variant-numeric:tabular-nums; font-weight:700; color:var(--ink-2)}
   table{width:100%; border-collapse:collapse; margin-top:10px; font-size:.83rem}
@@ -548,6 +548,18 @@
   </form>
 </dialog>
 
+<!-- ---------- are you sure ---------- -->
+<dialog id="dlg-ask">
+  <form method="dialog" class="inner">
+    <h2 id="ask-title"></h2>
+    <p class="lead" id="ask-sub"></p>
+    <div class="dlgfoot">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn danger" id="ask-go" value="ok">Yes</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- ---------- add film ---------- -->
 <dialog id="dlg-add">
   <form method="dialog" class="inner">
@@ -788,6 +800,7 @@ function parseStockCSV(text, roster){
                          const k = t.toLowerCase(); if(known.has(k)) return known.get(k);
                          known.set(k, t); return t; };
   const lines = [], warnings = [], favorites = [], notes = [];
+  const favCol = head.some(x => String(x).trim().toLowerCase() === 'favorite');
   const reserved = /^(unit|total feet|frame)$/i;      /* ours, not the user's custom fields */
   head.forEach(x => { if(!CSV_COLS.some(c => c.toLowerCase() === x.toLowerCase()) && !reserved.test(x.trim())) notes.push(x); });
   recs.slice(1).forEach((r,i) => {
@@ -824,7 +837,7 @@ function parseStockCSV(text, roster){
   });
   const fields = notes.filter(x => [...merged.values()].some(l => l.extra[x]));
   return {lines: [...merged.values()], locations: [...known.keys()].map(k => ({name: known.get(k)})),
-          favorites, fields, warnings};
+          favorites, favCol, fields, warnings};
 }
 function rowsToCSV(rs, fields, favSet){
   const inUse = (fields || []).filter(f => (rs || []).some(r => String((r.extra || {})[f] ?? '') !== ''));
@@ -851,11 +864,50 @@ const csvText = () => rowsToCSV(rows, customFields, favs);
    Persistence — localStorage always, the CSV file when allowed
    ============================================================ */
 let sourceLabel = 'exampleFilmStock.csv', fileHandle = null, rememberedHandle = null;
-let unsaved = 0, savedAt = '', loadNotes = [], fingerprint = null, saveTimer = null;
+let savedAt = '', loadNotes = [], fingerprint = null, saveTimer = null;
 let readOnlyLoad = false, downloadedAt = '', loadedText = null;   /* what this browser can do with the file */
+/* What the CSV file holds — the last file loaded, or the copy baked into this page — so the bar can
+   say what the browser is holding that the file has not been told about yet. Reloading used to reset
+   this to zero and quietly drop a deletion that was still there. */
+let baselineRows = null;
+function setBaseline(text){
+  try{ baselineRows = parseStockCSV(text, locations.map(l => ({name: l.name}))).lines; }
+  catch(e){ baselineRows = null; }
+}
 const BAKED = RAW.map(r => ({...r, extra: {...(r.extra || {})}}));   /* the shipped copy, kept for Reset */
 const BAKED_LOC = RAW_LOC.map(l => ({...l}));
 
+/* Lines that differ from the CSV file: gone, new, or changed in quantity, batch notes or custom fields.
+   A line moved between places counts twice — one place lost it, one place gained it.
+   Both sides are put through the parser: the copy baked into this page predates the unit and frame
+   columns, so comparing the raw arrays would call every 120 line changed. */
+let BAKED_PARSED = null;
+function shippedRows(){
+  if(!BAKED_PARSED){
+    try{
+      BAKED_PARSED = parseStockCSV(rowsToCSV(BAKED.map(r => ({...r, extra: {...(r.extra || {})}})),
+                                             customFields, new Set()),
+                                   BAKED_LOC.map(l => ({name: l.name}))).lines;
+    }catch(e){ BAKED_PARSED = BAKED.map(r => ({...r, extra: {...(r.extra || {})}})); }
+  }
+  return BAKED_PARSED;
+}
+function liveRows(){
+  try{ return parseStockCSV(csvText(), locations.map(l => ({name: l.name}))).lines; }
+  catch(e){ return rows; }
+}
+const lineKey = r => [r.name, r.brand, r.format, r.iso, r.unit, r.exposures,
+                      r.location, r.expKey || '', r.frame || ''].join('|');
+const lineRest = r => [r.qty || 0, r.modIso || '', JSON.stringify(r.extra || {})].join('\u0001');
+function changeCount(){
+  const base = new Map(), now = new Map();
+  (baselineRows || shippedRows()).forEach(r => { const k = lineKey(r); if(!base.has(k)) base.set(k, lineRest(r)); });
+  liveRows().forEach(r => { const k = lineKey(r); if(!now.has(k)) now.set(k, lineRest(r)); });
+  let n = 0;
+  base.forEach((v,k) => { if(now.has(k)){ if(now.get(k) !== v) n++; } else n++; });
+  now.forEach((v,k) => { if(!base.has(k)) n++; });
+  return n;
+}
 const rosterJSON = () => locations.map(l => ({name: l.name, storage: l.storage}));
 const nowTime = () => new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
 function saveFavs(){ try{ localStorage.setItem('fst-favs', JSON.stringify([...favs])); }catch(e){} }
@@ -866,7 +918,7 @@ function persistState(){
     localStorage.setItem('fst-locs', JSON.stringify(rosterJSON()));
   }catch(e){}
 }
-function adoptCSV(text, label, roster, frameTable){
+function adoptCSV(text, label, roster, frameTable, fromFile){
   adoptFrames(frameTable);
   const base = (roster && roster.length ? roster : null)
             || JSON.parse(localStorage.getItem('fst-locs') || 'null') || RAW_LOC;
@@ -881,10 +933,14 @@ function adoptCSV(text, label, roster, frameTable){
                                   if(!seen.has(k)){ seen.set(k, l.name); rosterOut.push({name: l.name, storage: 'room'}); } });
   locations = rosterOut; RAW_LOC = rosterOut.map(l => ({...l}));
   nextId = 1; reset();
-  parsed.favorites.forEach(k => favs.add(k)); saveFavs();
+  /* the file decides what is pinned: a line it leaves unpinned stops being pinned */
+  if(parsed.favCol) favs = new Set(parsed.favorites);
+  else parsed.favorites.forEach(k => favs.add(k));
+  saveFavs();
   customFields = parsed.fields;
   sourceLabel = label; loadNotes = parsed.warnings; loadedText = text;
-  fingerprint = null; unsaved = 0;
+  if(fromFile) setBaseline(text);
+  fingerprint = null;
   syncSelects(); render();
   return parsed;
 }
@@ -901,25 +957,28 @@ function watchForChanges(){
             + JSON.stringify(framesJSON()) + '\u0000' + [...favs].sort().join(';');
   if(fingerprint === null){ fingerprint = now; return; }
   if(now === fingerprint) return;
-  fingerprint = now; unsaved++; saveFrames(); persistState(); updateFileUI();
+  fingerprint = now; saveFrames(); persistState(); updateFileUI();
   if(fileHandle){
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => writeFile(fileHandle, csvText())
-      .then(() => { unsaved = 0; savedAt = nowTime(); updateFileUI(); toast('Saved into ' + fileHandle.name); })
+      .then(() => { savedAt = nowTime(); updateFileUI(); toast('Saved into ' + fileHandle.name); })
       .catch(() => toast('Could not write ' + fileHandle.name)), 700);
   }
 }
 function updateFileUI(){
   const st = $('#filestate'), badge = $('#unsaved'), save = $('#savecsv');
-  const changes = unsaved ? unsaved + ' unsaved change' + (unsaved === 1 ? '' : 's') : 'no changes';
-  if(badge) badge.textContent = unsaved > 0 ? String(unsaved) : '';
+  const gone = changeCount();
+  const changes = gone ? gone + ' change' + (gone === 1 ? '' : 's') : 'no changes';
+  if(badge){ badge.dataset.n = String(gone); badge.textContent = gone > 0 ? String(gone) : ''; }
   if(st){
     let txt;
-    if(fileHandle)        txt = sourceLabel + ' · autosaving' + (savedAt ? ' · last saved ' + savedAt : '');
+    if(fileHandle)        txt = sourceLabel + ' · autosaving' + (savedAt ? ' · last saved ' + savedAt : '')
+                            + (gone ? ' · ' + changes + ' still to write' : '');
     else if(readOnlyLoad) txt = 'showing ' + sourceLabel + ' · read-only in this browser · ' + changes + ', Save downloads a copy';
     else if(downloadedAt) txt = 'downloaded ' + sourceLabel + ' at ' + downloadedAt + ' · ' + changes
                             + ' · serve the folder over http to write in place';
     else                  txt = 'no file attached · ' + changes + ' kept in this browser'
+                            + (gone ? ' · not in ' + sourceLabel : '')
                             + (rememberedHandle ? ' · Save writes straight into ' + sourceLabel : '');
     if(st.textContent !== txt) st.textContent = txt;
   }
@@ -944,7 +1003,10 @@ async function verifyPermission(handle, rw){
   if(await handle.queryPermission(o) === 'granted') return true;
   return (await handle.requestPermission(o)) === 'granted';
 }
-async function writeFile(handle, text){ const w = await handle.createWritable(); await w.write(text); await w.close(); }
+async function writeFile(handle, text){
+  const w = await handle.createWritable(); await w.write(text); await w.close();
+  setBaseline(text);                                   /* the file now holds this */
+}
 function downloadCSV(text){
   const url = URL.createObjectURL(new Blob([text], {type:'text/csv;charset=utf-8'}));
   const a = document.createElement('a'); a.href = url; a.download = 'exampleFilmStock.csv';
@@ -960,7 +1022,7 @@ async function loadCSV(){
       fileHandle = handle; rememberedHandle = handle; readOnlyLoad = false; downloadedAt = '';
       try{ await IDB.set('csvHandle', handle); }catch(e){}
       const text = await (await handle.getFile()).text();
-      const parsed = adoptCSV(text, handle.name, null);
+      const parsed = adoptCSV(text, handle.name, null, null, true);
       toast('Loaded ' + handle.name + ' \u2014 ' + parsed.lines.length + ' lines, '
             + parsed.lines.reduce((s,r) => s + r.qty, 0) + ' rolls'
             + (parsed.warnings.length ? ' \u00b7 ' + parsed.warnings.length + ' note(s) below' : ''));
@@ -979,10 +1041,10 @@ async function saveCSV(){
       rememberedHandle = fileHandle;
       try{ await IDB.set('csvHandle', fileHandle); }catch(e){}
     }
-    if(fileHandle){ await writeFile(fileHandle, text); unsaved = 0; savedAt = nowTime(); updateFileUI();
+    if(fileHandle){ await writeFile(fileHandle, text); savedAt = nowTime(); updateFileUI();
                     toast('Saved into ' + fileHandle.name); return; }
   }catch(e){ if(e && e.name === 'AbortError'){ return; } }
-  downloadCSV(text); unsaved = 0; downloadedAt = nowTime(); updateFileUI();
+  downloadCSV(text); downloadedAt = nowTime(); updateFileUI();
   toast('Downloaded exampleFilmStock.csv \u2014 a page opened from disk cannot write back into its own folder. '
         + 'Replace the old file with it, or run \u201cpython3 -m http.server\u201d in the folder and open '
         + 'http://localhost:8000/prototype.html to save in place.');
@@ -1193,11 +1255,12 @@ function renderStatsStrip(){
       ${soon?`<a href="#" data-jump="soon">show me</a>`:''}</div>
     <div class="stat card ${low?'warnb':''}"><b>${low}</b><span>films running low</span>
       ${low?`<a href="#" data-jump="low">show me</a>`:''}</div>`;
+  const gone = changeCount();
   $('#importnote').innerHTML =
     `Data from <code>${esc(sourceLabel)}</code> — ${RAW.length} lines, ${rolls} rolls, `
     + `${RAW.filter(r=>!r.expKnown).length} expiry dates unreadable`
     + `${customFields.length ? `, ${customFields.length} custom field${customFields.length===1?'':'s'}` : ''}`
-    + ` · ${fileHandle ? 'autosaving into the file' : readOnlyLoad ? 'read-only here \u2014 Save downloads a copy' : unsaved ? unsaved + ' unsaved change' + (unsaved===1?'':'s') + ' (this browser only)' : 'kept in this browser'}`
+    + ` · ${fileHandle ? 'autosaving into the file' : readOnlyLoad ? 'read-only here \u2014 Save downloads a copy' : gone ? gone + ' change' + (gone===1?'':'s') + ' not in ' + sourceLabel : 'kept in this browser'}`
     + (loadNotes.length ? ` · <span title="${esc(loadNotes.join(' • '))}" style="text-decoration:underline dotted;cursor:help">${loadNotes.length} load note${loadNotes.length===1?'':'s'}</span>` : '');
   $('#rollcount').textContent = rolls;
   $('#loccount').textContent = locations.length;
@@ -1528,9 +1591,18 @@ $('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 
    Actions
    ============================================================ */
 let toastT;
-function toast(msg){
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+/* One optional action — a single Undo — drawn in the toast's own colours so it reads in both themes. */
+function toast(msg, action){
+  const t = $('#toast'); t.textContent = msg;
+  if(action){
+    const b = document.createElement('button'); b.type = 'button';
+    b.style.cssText = 'margin-left:12px; pointer-events:auto; cursor:pointer; border:1px solid currentColor;'
+                    + ' background:transparent; color:inherit; font:inherit; text-transform:none; padding:3px 10px;';
+    b.textContent = action.label;
+    b.onclick = () => { t.classList.remove('show'); action.run(); };
+    t.appendChild(b);
+  }
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), action ? 6500 : 2600);
 }
 const rowById = id => rows.find(r => r.id === +id);
 
@@ -1541,9 +1613,15 @@ function adjust(id, delta){
   toast(delta > 0 ? `+1 ${r.name} → ${r.location}` : `−1 ${r.name} from ${r.location}`);
 }
 function deleteLine(id){
-  const r = rowById(id); if(!r) return;
-  rows = rows.filter(x => x.id !== r.id);
-  render(); toast(`Removed the ${r.name} line in ${r.location}`);
+  const at = rows.findIndex(x => x.id === +id); if(at < 0) return;
+  const gone = { ...rows[at], extra: { ...(rows[at].extra || {}) } };
+  rows = rows.filter(x => x.id !== +id);
+  render();
+  toast(`Removed the ${gone.name} line in ${gone.location}`, { label: 'Undo', run(){
+    rows.splice(Math.min(at, rows.length), 0, gone);
+    persistState(); render();
+    toast('Put the ' + gone.name + ' line back in ' + gone.location);
+  }});
 }
 
 /* --- move stock between locations --- */
@@ -1974,29 +2052,42 @@ document.addEventListener('click', e => {
 $('#addfilm').onclick  = () => openAdd();
 $('#addloc').onclick   = addLocation;
 $('#newloc').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addLocation(); } });
-$('#reset').onclick    = async () => {
+$('#reset').onclick    = () => {
+  const gone = changeCount();
+  $('#ask-title').textContent = fileHandle ? 'Re-read ' + fileHandle.name + ' from disk?'
+                                           : 'Reset to the copy in this page?';
+  $('#ask-sub').textContent   = fileHandle
+    ? 'The file wins; anything not saved into it is undone.' + (gone ? ' ' + gone + ' change' + (gone === 1 ? '' : 's') + ' in this browser go with it.' : '')
+    : 'Every edit, move, custom field and added location in this browser is undone. Nothing is written to the CSV.';
+  $('#ask-go').textContent = fileHandle ? 'Re-read' : 'Reset';
+  $('#dlg-ask').returnValue = '';
+  $('#dlg-ask').showModal();
+};
+$('#dlg-ask').addEventListener('close', () => { if($('#dlg-ask').returnValue === 'ok') doReset(); });
+async function doReset(){
   try{ localStorage.removeItem('fst-state'); localStorage.removeItem('fst-locs'); localStorage.removeItem('fst-frames'); }catch(e){}
   resetFrames();
   if(fileHandle){                                  /* an attached file wins: re-read it from disk */
     try{
-      const p = adoptCSV(await (await fileHandle.getFile()).text(), fileHandle.name, null);
+      const p = adoptCSV(await (await fileHandle.getFile()).text(), fileHandle.name, null, null, true);
       toast('Re-read ' + fileHandle.name + ' from disk \u2014 ' + p.lines.length + ' lines, local changes undone');
       return;
     }catch(e){ toast('Could not re-read ' + fileHandle.name + ' \u2014 falling back to the copy in this page'); }
   }
   RAW = BAKED.map(r => ({...r, extra: {...(r.extra || {})}}));
   RAW_LOC = BAKED_LOC.map(l => ({...l}));
+  baselineRows = null;                       /* back to the copy this page shipped with */
   sourceLabel = 'exampleFilmStock.csv'; loadNotes = []; loadedText = null; readOnlyLoad = false; downloadedAt = '';
   nextId = 1; clearEdits(); reset(); syncSelects(); fingerprint = null; updateFileUI(); render();
   toast('Reset to the exampleFilmStock.csv copy baked into this page \u2014 edits, moves, custom fields and added locations undone');
-};
+}
 $('#loadcsv').onclick = () => loadCSV();
 $('#savecsv').onclick = () => saveCSV();
 $('#csvfile').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; if(!f) return;
   try{
     readOnlyLoad = true; downloadedAt = '';
-    const parsed = adoptCSV(await f.text(), f.name, null);
+    const parsed = adoptCSV(await f.text(), f.name, null, null, true);
     updateFileUI();
     toast('Loaded ' + f.name + ' — ' + parsed.lines.length + ' lines, '
           + parsed.lines.reduce((s,r) => s + r.qty, 0) + ' rolls · this browser cannot write back into a picked file, use Save to CSV');

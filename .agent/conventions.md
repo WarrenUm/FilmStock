@@ -34,6 +34,13 @@ the design, don't restate it here. These are rules about the editing.
   fills and the thick accent bands. `--accent` is the same identity *as text or a hairline*, and in
   dark mode it is a lifted tint because navy lettering on black is 2.07:1. Don't collapse them into
   one variable, and don't use `--accent` for a fill.
+- **Bar fills are `<span>`s.** `.fill` carries `display:block`; without it `height:100%` does nothing
+  and the Statistics charts come out blank with the numbers still showing. Do not tidy that away.
+- **Compare two versions of the model through the same parser.** The copy baked into the page predates
+  the `unit` and `frame` columns, so comparing raw arrays called every 120 line changed. `changeCount`
+  puts the shipped copy and the live one through `parseStockCSV` before it compares anything.
+- **Size against the data, never against the current size of the thing.** `put_` used to ask
+  `getMaxRows()` what the tab was and then grow it by 99 more rows on every save.
 - Apps Script (`Code.gs`) is ES5-safe V8: no optional chaining, no `??` in paths that must run in
   Sheets. Plain modern JS is fine in the page.
 - Keep the two halves agreeing: the page and `Code.gs` implement the same import rules, so a rule
@@ -48,6 +55,8 @@ the design, don't restate it here. These are rules about the editing.
   Seed `fst-state`, `fst-edits`, `fst-locs`, `fst-frames`, `fst-favs`, `fst-theme` and reload, then
   assert `typeof window.fst === 'object'`, no `window.onerror`, and that `#loadcsv` / `#theme` have
   handlers bound.
+- The stand-in `SpreadsheetApp` in `test-sheets.js` has to model tab row growth
+  (`getMaxRows`, `insertRowsAfter`). A no-op `insertRowsAfter` let a bloat bug pass 53 tests.
 - Page changes get checked in a real browser (headless Firefox via selenium, `geckodriver` in
   `../tools/ddg-search/bin/`), not by reading the source. `window.fst` is the seam for poking at
   page state from `execute_script`; top-level `let`/`const` are invisible to it.
