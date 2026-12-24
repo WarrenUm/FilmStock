@@ -1,0 +1,74 @@
+Name,Brand,Emulsion Name,Expiration,Type,Format,Location,Exp,ISO,Modified ISO,Quantity,Total Exposures,Favorite
+Agfa Agfapan APX 25,Agfa,Agfapan APX 25,01/2005,BW,120,Shelf,8,25,12,5,40,no
+CineStill 800T,CineStill,Vision 500T,07/2027,Color Negative,35mm,Fridge,36,800,,2,72,no
+CineStill 800T,CineStill,Vision 500T,07/2027,Color Negative,35mm,Shelf,36,800,,1,36,no
+Formula X,Celluloid Collective,Formula X,,BW,35mm,Fridge,36,200,50-100,1,36,no
+FPP Color 120,FPP,FPP Color 120,,Color Negative,120,Fridge,8,125,,0,0,no
+FPP Color 120,FPP,FPP Color 120,,Color Negative,120,Shelf,8,125,,0,0,no
+FPP Fine Grain Six,FPP,FPP Fine Grain Six,,BW,35mm,Fridge,24,6,,0,0,no
+FPP Low ISO BW,FPP,FPP Low ISO BW,,BW,35mm,Fridge,24,6,,0,0,no
+FPP Low ISO Color,FPP,FPP Low ISO Color,,Color Negative,35mm,Shelf,24,1.6,,0,0,no
+FPP Retrochrome,FPP,Retrochrome,,Color Positive,35mm,Fridge,24,400,,1,24,no
+FPP Sonic 25,FPP,FPP Sonic 25,,BW,35mm,Fridge,24,25,,0,0,yes
+FPP Sonic 25,FPP,FPP Sonic 25,,BW,35mm,Shelf,24,25,,1,24,yes
+FPP Sun,FPP,FPP Sun,,Color Negative,35mm,Fridge,24,1,,0,0,no
+FPP Super Positive,FPP,FPP Super Positive,,BW Positive,35mm,Fridge,24,0.8,,0,0,no
+FujiFilm 200,FujiFilm,Fuji 200,,Color Negative,35mm,Shelf,36,200,,0,0,yes
+FujiFilm 400,FujiFilm,Fuji 400,08/2025,Color Negative,35mm,Fridge,36,400,,2,72,yes
+FujiFilm 400,FujiFilm,Fuji 400,08/2025,Color Negative,35mm,Shelf,36,400,,2,72,yes
+FujiFilm Press 800,FujiFilm,Press 800,2001,Color Negative,35mm,Fridge,36,800,400,0,0,no
+FujiFilm Provia 100F,FujiFilm,Provia 100F,06/2027,Color Positive,35mm,Fridge,36,100,,2,72,no
+FujiFilm Provia 100F,FujiFilm,Provia 100F,06/2027,Color Positive,35mm,Shelf,36,100,,0,0,no
+FujiFilm Super HG 100,FujiFilm,Super HG 100,02/1993,Color Negative,35mm,Shelf,24,100,25-50,0,0,no
+FujiFilm Superia 100,FujiFilm,Superia 100,09/2003,Color Negative,35mm,Shelf,24,100,50,1,24,no
+FujiFilm Superia Press 200,FujiFilm,Superia Press 200,09/2003,Color Negative,35mm,Shelf,36,200,100,1,36,no
+FujiFilm Velvia 50,FujiFilm,Velvia 50,11/2001,Color Positive,220,Fridge,16,50,50?,4,64,no
+FujiFilm Velvia 50,FujiFilm,Velvia 50,11/2001,Color Positive,220,Shelf,16,50,50?,0,0,no
+Harman Phoenix,Harman,Phoenix I,06/2026,Color Negative,120,Shelf,8,200,125,0,0,no
+Harman Phoenix,Harman,Phoenix I,12/2025,Color Negative,35mm,Fridge,36,200,125,0,0,no
+Harman Phoenix,Harman,Phoenix I,03/2026,Color Negative,35mm,Fridge,36,200,125,7,252,no
+Harman Phoenix,Harman,Phoenix I,03/2026,Color Negative,35mm,Shelf,36,200,125,0,0,no
+Harman Phoenix II,Harman,Phoenix II,06/2027,Color Negative,120,Fridge,8,200,125,0,0,no
+Harman Phoenix II,Harman,Phoenix II,05/2027,Color Negative,120,Shelf,8,200,125,0,0,no
+Harman Phoenix II,Harman,Phoenix II,04/2027,Color Negative,35mm,Shelf,36,200,125,0,0,no
+Harman RED,Harman,Phoenix RED,05/2027,Color Negative,120,Shelf,8,125,125,1,8,no
+Harman RED,Harman,Phoenix RED,07/2026,Color Negative,35mm,Shelf,36,125,125,0,0,no
+Kentmere 100,Kentmere,Kentmere 100,12/2027,BW,120,Shelf,8,100,,0,0,no
+Kentmere 100,Kentmere,Kentmere 100,03/2030,BW,35mm,Shelf,36,100,,0,0,yes
+Kentmere 400,Kentmere,Kentmere 400,08/2027,BW,120,Shelf,8,400,,1,8,no
+Kentmere 400,Kentmere,Kentmere 400,02/2030,BW,35mm,Shelf,36,400,,0,0,yes
+KodaColor 100,KodaColor,KodaColor 100,09/2027,Color Negative,35mm,Fridge,36,100,,1,36,no
+KodaColor 100,KodaColor,KodaColor 100,09/2027,Color Negative,35mm,Shelf,36,100,,0,0,no
+KodaColor 200,KodaColor,KodaColor 200,09/2027,Color Negative,35mm,Fridge,36,200,,0,0,no
+Kodak E100VS,Kodak,E100,02/2003,Color Positive,220,Fridge,16,100,Pull 2,1,16,no
+Kodak E100VS,Kodak,E100,12/2007,Color Positive,220,Fridge,16,100,Pull 2,3,48,no
+Kodak E200,Kodak,E200,,Color Positive,120,Fridge,8,200,100?; date unreadable: 06/200,5,40,no
+Kodak E200,Kodak,E200,10/2001,Color Positive,220,Fridge,16,200,100?,1,16,no
+Kodak Ektachrome,Kodak,E100,06/2027,Color Positive,120,Shelf,8,100,,0,0,no
+Kodak Ektar,Kodak,Ektar,02/2027,Color Negative,120,Shelf,8,100,,0,0,no
+Kodak Ektar,Kodak,Ektar,,Color Negative,35mm,Shelf,36,100,,0,0,no
+Kodak Gold 200,Kodak,Gold 200,06/2028,Color Negative,120,Shelf,8,200,,10,80,no
+Kodak Gold 200,Kodak,Gold 200,,Color Negative,35mm,Shelf,36,200,,0,0,yes
+Kodak Portra 400,Kodak,Portra 400,,Color Negative,35mm,Shelf,36,400,,0,0,no
+Kodak ProImage 100,Kodak,ProImage 100,08/2025,Color Negative,35mm,Fridge,36,100,,8,288,no
+Kodak ProImage 100,Kodak,ProImage 100,08/2025,Color Negative,35mm,Shelf,36,100,,1,36,no
+Kodak Tri-X Pan 400,Kodak,Tri-X,1989,BW,35mm,Fridge,36,400,100,2,72,no
+Kodak UltraMax 400,Kodak,UltraMax 400,,Color Negative,35mm,Shelf,36,400,,0,0,yes
+LomoChrome Turquoise,LomoChrome,Lomochrome Torquoise,,Color Negative,35mm,Shelf,36,100,200; box speed 100-400,0,0,no
+Panther Air 100 (Kodak Aerocolor 2460),Panther,AeroColor IV,,Color Negative,120,Fridge,8,100,,2,16,no
+Panther Air 100 (Kodak Aerocolor 2460),Panther,AeroColor IV,,Color Negative,120,Shelf,8,100,,1,8,no
+Perutz Primaera,Perutz,Perutz Primaera,12/2004,Color Negative,35mm,Shelf,14,100,25-50,1,14,no
+Portra 160,Portra,Portra 160,,Color Negative,35mm,Fridge,36,160,,0,0,no
+Portra 160 VC,Portra,Portra 160VC,07/2003,Color Negative,220,Shelf,16,160,40,1,16,no
+Portra 800,Portra,Portra 800,11/2027,Color Negative,35mm,Shelf,36,800,640,0,0,no
+Reflx Lab Pro 100,Reflx,AeroColor IV,01/2027,Color Negative,220,Fridge,16,100,,1,16,no
+Reflx Lab Pro 100,Reflx,AeroColor IV,01/2027,Color Negative,220,Shelf,16,100,,1,16,no
+RFL Day Shots 400D,RFL,Vision 250D,,Color Negative,35mm,Fridge,36,400,,0,0,no
+RFL Day Shots 400D,RFL,Vision 250D,,Color Negative,35mm,Shelf,36,400,,0,0,no
+RFL Night Shots 800T,RFL,Vision 500T,,Color Negative,35mm,Fridge,36,800,,0,0,no
+RFL Night Shots 800T,RFL,Vision 500T,,Color Negative,35mm,Shelf,36,800,,2,72,no
+RFL Vision 3 100D,RFL,Vision 50D,,Color Negative,35mm,Fridge,36,100,,2,72,no
+RFL Vision 3 100D,RFL,Vision 50D,,Color Negative,35mm,Shelf,36,100,,0,0,no
+SantaColor 100,SantaColor,AeroColor IV,,Color Negative,35mm,Fridge,36,100,,5,180,no
+SantaColor 100,SantaColor,AeroColor IV,,Color Negative,35mm,Shelf,36,100,,2,72,no
+Svema Blue,Svema,Svema Blue,,BW,35mm,Fridge,24,6,,0,0,no

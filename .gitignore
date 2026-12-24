@@ -1,0 +1,8 @@
+# scratch and tooling, never part of the app
+.scratch-*
+*.bak
+node_modules/
+.build/
+.sandbox/
+*.log
+.DS_Store

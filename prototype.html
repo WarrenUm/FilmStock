@@ -1,0 +1,2071 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film Stock Tracker — prototype</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<style>
+  /* ============================================================
+     Theme: modeled on usps.com / tools.usps.com tracking
+     Tokens taken from the live USPS stylesheets:
+       brand blue  #004B87   link blue  #0068BB   focus ring #0A8EFB
+       brand red   #DA291C   grays      #F7F7F7 #EDEDED #DADADA #CED4DA
+       ink         #202020 #595959      face     "Inter" (bold weights)
+       shapes      2-5px corners, flat (no shadows), 1px rules
+     ============================================================ */
+  :root{
+    --usps-blue:#004B87; --usps-red:#DA291C; --usps-focus:#0A8EFB;
+    --bg:#f4f4f4; --panel:#ffffff; --panel-2:#f7f7f7; --hover:#ededed; --track:#e6e6e6;
+    --line:#dadada; --line-2:#d8d8d8; --line-strong:#004B87; --input-line:#ced4da;
+    --ink:#202020; --ink-2:#595959; --ink-3:#767676;
+    --accent:#004B87; --accent-fill:#004B87; --accent-ink:#ffffff; --accent-soft:#e4edf5; --link:#0068BB;
+    --ok:#15663f;   --ok-soft:#e2efe8;
+    --warn:#7a5600; --warn-soft:#f7ecd2;
+    --bad:#b01c12;  --bad-soft:#fbe4e1;
+    --info:#0068bb; --info-soft:#e4eef7;
+    --fav-bg:#fdecea; --fav-line:#DA291C;
+    --shadow:none; --radius:3px;
+  }
+  html[data-theme="dark"]{
+    --usps-blue:#4ba3e0; --usps-red:#ff6f61; --usps-focus:#79d0f7;
+    /* base is black + neutral grey; only meaning-bearing colours keep a hue */
+    --bg:#000000; --panel:#141414; --panel-2:#1c1c1c; --hover:#2b2b2b;
+    --line:#363636; --line-2:#474747; --line-strong:#4ba3e0; --input-line:#585858;
+    --ink:#f2f2f2; --ink-2:#b4b4b4; --ink-3:#8f8f8f;
+    --accent:#4ba3e0; --accent-fill:#004B87; --accent-ink:#ffffff; --accent-soft:#333333; --link:#79d0f7;
+    --ok:#7fd6a8;   --ok-soft:#1c2b22;
+    --warn:#f0c96a; --warn-soft:#2d2718;
+    --bad:#ff9a8f;  --bad-soft:#33201d;
+    --info:#79d0f7; --info-soft:#1e2831;
+    --fav-bg:#2e201d; --fav-line:#ff6f61;
+    --shadow:none;
+  }
+  html[data-theme="dark"]{ --track:#101010; }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:15px/1.5 "Inter","Inter var","Helvetica Neue",Helvetica,Arial,sans-serif;
+    -webkit-text-size-adjust:100%;
+  }
+  h1,h2,h3{margin:0; line-height:1.2; font-weight:700}
+  h2{font-size:1.15rem}
+  h3{font-size:.78rem; text-transform:uppercase; letter-spacing:.05em; color:var(--accent)}
+  button{font:inherit; color:inherit}
+  input,select,textarea{font-family:inherit}   /* form controls do not inherit font-family on their own */
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+  /* ---------- header: utility strip, wordmark, blue nav ---------- */
+  header{position:sticky; top:0; z-index:30; background:var(--panel); border-bottom:1px solid var(--line)}
+  .bar{display:flex; align-items:center; gap:12px; padding:12px 16px; max-width:1180px; margin:0 auto}
+  .bar.util{
+    padding:7px 16px; gap:6px 18px; flex-wrap:wrap; background:var(--panel-2);
+    font-size:.65rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-2);
+  }
+  .bar.util button{
+    border:0; background:transparent; padding:2px 0; cursor:pointer; color:var(--ink-2);
+    font:inherit; letter-spacing:inherit; text-transform:inherit; text-decoration:underline;
+  }
+  .bar.util button:hover{color:var(--accent)}
+  .bar.util .ut-file{text-transform:none; letter-spacing:0; font-weight:600; font-size:.72rem;
+                    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+  .bar.util #unsaved{display:inline-block; margin-left:5px; padding:1px 6px; border-radius:9px;
+                     background:var(--bad); color:#fff; font-size:.62rem; letter-spacing:0}
+  .bar.util #unsaved[data-n="0"]{display:none}
+  .brand{display:flex; align-items:center; gap:12px; min-width:0}
+  .mark{
+    width:42px; height:42px; flex:0 0 auto; border-radius:0; background:var(--accent-fill);
+    color:var(--accent-ink); display:grid; place-items:center; font-weight:700; font-size:21px;
+    border-bottom:4px solid var(--usps-red);
+  }
+  .brand h1{font-size:1.3rem; color:var(--accent); letter-spacing:-.01em}
+  .brand p{margin:3px 0 0; font-size:.65rem; color:var(--ink-2); text-transform:uppercase; letter-spacing:.09em; font-weight:700}
+  .spacer{flex:1}
+
+  /* ---------- buttons (USPS .button--primary: blue block, inverts on hover) ---------- */
+  .btn{
+    border:1px solid var(--accent); background:var(--panel); color:var(--accent); border-radius:var(--radius);
+    padding:9px 14px; cursor:pointer; display:inline-flex; align-items:center; gap:7px;
+    font-size:.85rem; font-weight:700; transition:background .12s, color .12s, border-color .12s;
+  }
+  .btn:hover{background:var(--hover)}
+  .btn.primary{background:var(--accent-fill); color:var(--accent-ink)}
+  .btn.primary:hover{background:var(--hover); color:var(--accent)}
+  .btn.ghost{background:transparent; border-color:transparent; color:var(--link); padding:6px 8px; text-decoration:underline; font-weight:700}
+  .btn.ghost:hover{background:var(--hover)}
+  .btn.sm{padding:7px 11px; font-size:.78rem; min-height:34px}
+  .btn.danger{color:var(--bad); border-color:var(--bad)}
+  .btn.danger:hover{background:var(--bad-soft); color:var(--bad)}
+  :focus-visible{outline:2px solid var(--usps-focus); outline-offset:2px}
+  .icon{font-size:1rem; line-height:1}
+
+  /* ---------- nav = USPS primary nav: bold blue links, active tab filled ---------- */
+  nav{max-width:1180px; margin:0 auto; padding:0 12px; display:flex; gap:2px; overflow-x:auto; border-top:1px solid var(--line)}
+  nav button{
+    border:0; border-bottom:3px solid transparent; background:transparent; padding:12px 16px; cursor:pointer;
+    font-size:.88rem; font-weight:700; color:var(--accent); white-space:nowrap; display:flex; align-items:center; gap:8px;
+  }
+  nav button:hover{background:var(--hover)}
+  nav button[aria-selected="true"]{background:var(--accent-fill); color:var(--accent-ink); border-radius:3px 3px 0 0; border-bottom-color:var(--usps-red)}
+  nav button .n{
+    font-size:.66rem; font-weight:700; background:var(--hover); color:var(--accent);
+    border-radius:2px; padding:2px 6px; min-width:20px; text-align:center; font-variant-numeric:tabular-nums;
+  }
+  nav button[aria-selected="true"] .n{background:rgba(255,255,255,.22); color:var(--accent-ink)}
+  nav button[aria-selected="true"]:hover .n{background:rgba(255,255,255,.3)}
+
+  /* ---------- breadcrumb ---------- */
+  .crumbs{max-width:1180px; margin:0 auto; padding:12px 16px 0; font-size:.72rem; color:var(--ink-2); font-weight:600}
+  .crumbs a{color:var(--link); text-decoration:none; font-weight:700}
+  .crumbs a:hover{text-decoration:underline}
+  .crumbs .sep{padding:0 7px; color:var(--ink-3)}
+  .crumbs b{color:var(--ink); font-weight:700}
+
+  /* ---------- layout + stat tiles ---------- */
+  main{max-width:1180px; margin:0 auto; padding:12px 16px 18px}
+  .stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:16px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px}
+  .stat{border-top:4px solid var(--accent-fill)}
+  .stat b{display:block; font-size:1.7rem; letter-spacing:-.02em; color:var(--accent); font-variant-numeric:tabular-nums}
+  .stat span{font-size:.64rem; color:var(--ink-2); text-transform:uppercase; letter-spacing:.08em; font-weight:700}
+  .stat.alert{border-top-color:var(--usps-red)} .stat.alert b{color:var(--bad)}
+  .stat.warnb{border-top-color:var(--warn)}    .stat.warnb b{color:var(--warn)}
+  .stat a{display:inline-block; margin-top:4px; font-size:.72rem; color:var(--link); text-decoration:underline; font-weight:700}
+
+  /* ---------- filter bar (USPS track-input: #EDEDED field, 1px #CED4DA) ---------- */
+  .filters{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px}
+  .search{flex:1 1 260px; position:relative; min-width:200px}
+  .search input{
+    width:100%; padding:11px 12px 11px 34px; border-radius:var(--radius); border:1px solid var(--input-line);
+    background:var(--hover); color:var(--ink); font-size:.9rem; font-weight:600;
+  }
+  .search .mag{position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--ink-2); font-size:.95rem}
+  select,input[type=number],input[type=text]{
+    padding:9px 10px; border-radius:var(--radius); border:1px solid var(--input-line);
+    background:var(--hover); color:var(--ink); font-size:.84rem; font-weight:600;
+  }
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px}
+  .chip{
+    border:1px solid var(--input-line); background:var(--panel); border-radius:var(--radius); padding:6px 11px;
+    font-size:.77rem; cursor:pointer; font-weight:700; color:var(--accent); display:inline-flex; gap:6px; align-items:center;
+  }
+  .chip:hover{background:var(--hover)}
+  .chip[aria-pressed="true"]{background:var(--accent-fill); border-color:var(--accent-fill); color:var(--accent-ink)}
+  .chip .n{opacity:.8; font-size:.71rem; font-variant-numeric:tabular-nums}
+  .hint{font-size:.78rem; color:var(--ink-2); margin:0 0 12px}
+  .hint code{background:var(--hover); border:1px solid var(--line); padding:1px 5px; border-radius:2px; font-size:.74rem}
+  .hint b{color:var(--ink)}
+
+  /* ---------- stock list: USPS list rows, 1px rules, square corners ---------- */
+  .group{margin-bottom:20px}
+  .grouphead{
+    display:flex; align-items:baseline; gap:10px; padding:8px 11px; margin-bottom:0;
+    background:var(--panel-2); border:1px solid var(--line); border-bottom:2px solid var(--line-strong); border-radius:var(--radius) var(--radius) 0 0;
+  }
+  .grouphead h3{margin:0}
+  .grouphead .loc-n{font-size:.73rem; color:var(--ink-2); font-weight:600}
+  .row{
+    display:grid; gap:10px; align-items:center;
+    grid-template-columns:auto auto 1fr auto auto;
+    background:var(--panel); border:1px solid var(--line); border-radius:0; padding:12px; margin-bottom:-1px;
+  }
+  .group .row:last-child{border-radius:0 0 var(--radius) var(--radius)}
+  .row:hover{background:var(--panel-2)}
+  .row.zero{background:var(--panel-2); color:var(--ink-2)}
+  .row.zero .nm{color:var(--ink-2)}
+  .nm{font-weight:700; letter-spacing:-.01em}
+  .sub{font-size:.73rem; color:var(--ink-2); display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:3px; font-weight:600}
+  .sub i{font-style:normal}
+  .badges{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
+  .b{
+    font-size:.65rem; font-weight:700; border-radius:2px; padding:4px 7px; white-space:nowrap; text-transform:uppercase; letter-spacing:.04em;
+    background:var(--hover); color:var(--ink-2); border:1px solid var(--line-2);
+  }
+  .b.ok{background:var(--ok-soft); color:var(--ok); border-color:transparent}
+  .b.warn{background:var(--warn-soft); color:var(--warn); border-color:transparent}
+  .b.bad{background:var(--bad-soft); color:var(--bad); border-color:transparent}
+  .b.info{background:var(--info-soft); color:var(--info); border-color:transparent}
+  .b.acc{background:var(--accent-soft); color:var(--accent); border-color:transparent}
+  .row .qty{margin-right:2px}
+  .qty{display:flex; align-items:center; gap:0; background:var(--hover); border:1px solid var(--input-line); border-radius:var(--radius); padding:2px}
+  .qty button{
+    border:0; background:transparent; width:36px; height:36px; border-radius:2px; cursor:pointer;
+    font-size:1rem; line-height:1; font-weight:700; color:var(--accent);
+  }
+  .qty button:hover{background:var(--accent-fill); color:var(--accent-ink)}
+  .qty .v{min-width:34px; text-align:center; font-weight:700; font-variant-numeric:tabular-nums}
+  .acts{display:flex; gap:4px; align-items:center}
+  @media (max-width:820px){
+    .brand h1{font-size:1.1rem}
+    .row{grid-template-columns:auto auto 1fr; grid-template-areas:"fav qty nm" "bd bd bd" "ac ac ac"}
+    .row .fav{grid-area:fav} .row .qty{grid-area:qty} .row .nmbox{grid-area:nm; min-width:0}
+    .row .badges{grid-area:bd; justify-content:flex-start; min-width:0} .row .acts{grid-area:ac; flex-wrap:wrap}
+    .brand p, .bar.util .ut-hint, .bar.util .ut-file, .bar.util .spacer{display:none}
+    .bar.util{justify-content:flex-end; gap:6px 14px}
+    .cat{grid-template-columns:auto 1fr auto}
+    .cat .badges{grid-column:1 / -1}
+    .pin{grid-template-columns:auto 1fr}
+    .pin .badges,.pin .acts{grid-column:1 / -1}
+  }
+
+  /* small phones (360px class): nothing may need sideways scrolling to reach */
+  @media (max-width:560px){
+    nav{flex-wrap:wrap; overflow-x:visible; justify-content:center; gap:0}
+    nav button{padding:11px 10px; font-size:.8rem; gap:6px}
+    .row .nm{overflow-wrap:anywhere}
+    .cat{grid-template-columns:auto minmax(0,1fr)}
+    .cat .acts{grid-column:1 / -1; justify-content:flex-end; flex-wrap:wrap}
+    .fgrid{grid-template-columns:1fr}
+    .cf-name{flex:0 0 100px}
+    header .bar{padding-left:10px; padding-right:10px}
+  }
+
+  /* ---------- charts ---------- */
+  .grid2{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px}
+  .bars{display:grid; gap:7px; margin-top:10px}
+  .bar-row{display:grid; grid-template-columns:112px 1fr 46px; gap:9px; align-items:center; font-size:.8rem}
+  .bar-row .lbl{color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600}
+  .track{height:12px; background:var(--track); border:1px solid var(--line); border-radius:0; overflow:hidden}
+  .fill{height:100%; background:var(--accent-fill); border-radius:0; min-width:2px; transition:width .45s cubic-bezier(.2,.8,.2,1)}
+  .fill.alt{background:var(--info)} .fill.warn{background:var(--warn)} .fill.bad{background:var(--usps-red)} .fill.ok{background:var(--ok)}
+  .bar-row .num{text-align:right; font-variant-numeric:tabular-nums; font-weight:700; color:var(--ink-2)}
+  table{width:100%; border-collapse:collapse; margin-top:10px; font-size:.83rem}
+  th,td{padding:8px 10px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums}
+  th:first-child,td:first-child{text-align:left}
+  thead th{
+    font-size:.66rem; text-transform:uppercase; letter-spacing:.05em; color:var(--accent); font-weight:700;
+    position:sticky; top:0; background:var(--panel-2); border-bottom:2px solid var(--line-strong);
+  }
+  tbody tr:hover{background:var(--panel-2)}
+  tfoot td{font-weight:700; background:var(--hover)}
+  td.zero{color:var(--ink-3)}
+  .scroll{overflow:auto; max-height:420px; border:1px solid var(--line); border-radius:var(--radius); padding:0 2px; margin-top:10px}
+  .subtabs{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px}
+
+  /* ---------- locations / catalog ---------- */
+  .list-cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(268px,1fr)); gap:12px}
+  .loc{display:flex; flex-direction:column; gap:9px; border-top:4px solid var(--accent-fill)}
+  .loc .top{display:flex; align-items:center; gap:9px}
+  .loc .top .nm{font-size:1rem}
+  .loc .meta{font-size:.76rem; color:var(--ink-2); font-weight:600}
+  .loc .mini{display:flex; gap:6px; flex-wrap:wrap}
+  /* edit-film dialog: field grid + custom fields */
+  .fgrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(178px,1fr)); gap:10px; margin-bottom:16px}
+  .cf-head{margin:0 0 8px; display:flex; align-items:baseline; gap:8px}
+  .cf-head .loc-n{font-size:.72rem; color:var(--ink-2); font-weight:600; text-transform:none; letter-spacing:0}
+  .cf-row{display:flex; gap:8px; align-items:center; margin-bottom:7px}
+  .cf-name{flex:0 0 132px; font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; font-weight:700; color:var(--ink-2); overflow-wrap:anywhere}
+  .cf-row input{flex:1 1 auto; min-width:0}
+  .cf-add{display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; background:var(--panel-2);
+          border:1px dashed var(--input-line); border-radius:var(--radius); padding:10px; margin-bottom:12px}
+  .cf-add .field{flex:1 1 150px; margin-bottom:0}
+  .cf-empty{font-size:.78rem; color:var(--ink-2); margin:0 0 10px}
+  .frame-row{display:flex; gap:8px; align-items:center; margin-bottom:7px; flex-wrap:wrap}
+  .frame-row input[type=text]{flex:0 1 150px; min-width:110px}
+  .frame-row input[type=number]{flex:0 0 84px; width:84px}
+  .frame-row .frame-calc{font-size:.8rem; color:var(--ink-2)}
+  .frame-row .frame-use{font-size:.72rem; color:var(--ink-2); margin-left:auto}
+  .frame-head{display:flex; gap:8px; font-size:.66rem; text-transform:uppercase; letter-spacing:.06em;
+              color:var(--ink-2); font-weight:700; margin-bottom:5px}
+  .frame-head span:first-child{flex:0 1 150px}
+  .frame-head span:nth-child(2){flex:0 0 84px}
+
+  .addbox{display:flex; gap:8px; flex-wrap:wrap; align-items:end; background:var(--panel-2); border:1px dashed var(--input-line); border-radius:var(--radius); padding:12px; margin-bottom:16px}
+  .addbox label{font-size:.66rem; text-transform:uppercase; letter-spacing:.07em; color:var(--ink-2); display:block; margin-bottom:4px; font-weight:700}
+  .cat{display:grid; grid-template-columns:auto 1fr auto auto; gap:10px; align-items:center; background:var(--panel); border:1px solid var(--line); border-radius:0; padding:11px 12px; margin-bottom:-1px}
+  .list-cards + .cat, #catlist .cat:first-child{border-radius:var(--radius) var(--radius) 0 0}
+  #catlist .cat:last-child{border-radius:0 0 var(--radius) var(--radius); margin-bottom:0}
+  .cat.owned{border-left:4px solid var(--ok)}
+  .cat.not{border-left:4px solid var(--line-2)}
+
+  /* ---------- favorites + showing-count ---------- */
+  .fav{
+    border:1px solid var(--input-line); background:var(--panel); width:34px; height:34px; border-radius:var(--radius);
+    cursor:pointer; display:grid; place-items:center; padding:0; color:var(--ink-3); flex:0 0 auto;
+  }
+  .fav:hover{color:var(--usps-red); border-color:var(--fav-line)}
+  .fav svg{width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.9}
+  .fav[aria-pressed="true"]{background:var(--fav-bg); border-color:var(--fav-line); color:var(--usps-red)}
+  .fav[aria-pressed="true"] svg{fill:currentColor}
+  .pin{
+    display:grid; grid-template-columns:auto 1fr auto auto; gap:10px; align-items:center;
+    background:var(--panel); border:1px solid var(--line); border-left:5px solid var(--usps-red);
+    border-radius:0; padding:12px; margin-bottom:-1px;
+  }
+  .pin:hover{background:var(--panel-2)}
+  .pinned .pin:last-of-type{border-radius:0 0 var(--radius) var(--radius); margin-bottom:0}
+  .pin .nm{font-weight:700}
+  .pinned{margin-bottom:22px}
+  .pinned .grouphead{border-bottom-color:var(--usps-red)}
+  .pinned .grouphead h3{color:var(--usps-red)}
+  .showing{font-size:.8rem; color:var(--ink-2); margin:0 0 12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-weight:600}
+  .showing b{font-variant-numeric:tabular-nums; color:var(--ink)}
+  .showing .btn{font-size:.76rem}
+  .heart{color:var(--usps-red); font-weight:700}
+
+  /* ---------- modal ---------- */
+  dialog{
+    border:1px solid var(--line); border-top:5px solid var(--accent-fill); border-radius:var(--radius);
+    background:var(--panel); color:var(--ink); padding:0; max-width:460px; width:calc(100% - 32px);
+    box-shadow:0 14px 40px -16px rgba(0,0,0,.5);
+  }
+  dialog::backdrop{background:rgba(9,20,32,.55)}
+  dialog[open] .inner{padding:18px}
+  .inner h2{margin-bottom:6px; color:var(--accent); font-size:1.2rem}
+  .inner p.lead{color:var(--ink-2); font-size:.86rem; margin:0 0 14px}
+  .field{margin-bottom:12px}
+  .field label{display:block; font-size:.66rem; text-transform:uppercase; letter-spacing:.07em; color:var(--ink-2); margin-bottom:5px; font-weight:700}
+  .field input,.field select{width:100%}
+  .dlgfoot{display:flex; justify-content:flex-end; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid var(--line)}
+  .sumbox{background:var(--panel-2); border:1px solid var(--line); border-left:4px solid var(--accent-fill); border-radius:var(--radius); padding:10px 12px; font-size:.83rem; margin-bottom:12px}
+  .sumbox b{font-variant-numeric:tabular-nums}
+
+  /* ---------- toast + footer ---------- */
+  #toast{
+    position:fixed; left:50%; bottom:22px; transform:translate(-50%,20px); opacity:0;
+    background:var(--ink); color:var(--bg); padding:11px 16px; border-radius:var(--radius); font-size:.84rem;
+    font-weight:700; pointer-events:none; transition:opacity .2s, transform .2s; z-index:60; max-width:calc(100% - 32px);
+    border-left:5px solid var(--usps-red);
+  }
+  #toast.show{opacity:1; transform:translate(-50%,0)}
+  footer{
+    max-width:1180px; margin:0 auto; padding:16px; font-size:.74rem; color:var(--ink-2);
+    display:flex; gap:12px; flex-wrap:wrap; align-items:center;
+    background:var(--panel-2); border:1px solid var(--line); border-radius:var(--radius);
+  }
+  footer code{background:var(--hover); border:1px solid var(--line); padding:1px 5px; border-radius:2px}
+  .empty{text-align:center; color:var(--ink-2); padding:34px 12px; border:1px dashed var(--input-line); border-radius:var(--radius); background:var(--panel)}
+  [hidden]{display:none !important}
+  @media print{ header,nav,.filters,.chips,.crumbs,footer,.acts,#toast{display:none !important} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="bar util">
+    <span id="filestate" class="ut-file">no file attached &middot; changes stay in this browser</span>
+    <div class="spacer"></div>
+    <button type="button" id="loadcsv">Load CSV</button>
+    <button type="button" id="savecsv">Save to CSV<span id="unsaved"></span></button>
+    <button id="reset" type="button">&#8634; Reset prototype</button>
+    <button id="clearfav" type="button">Clear favorites</button>
+    <button id="theme" type="button" aria-pressed="false" title="Switch between dark and light mode">
+      <span id="themeicon" aria-hidden="true">&#9790;</span> <span id="themelabel">Dark</span>
+    </button>
+  </div>
+  <div class="bar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">▦</div>
+      <div>
+        <h1>Film Stock Tracker</h1>
+        <p>prototype — <span id="rollcount">0</span> rolls in <span id="loccount">0</span> locations</p>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn primary" id="addfilm"><span class="icon">＋</span> Add film</button>
+  </div>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-stock" aria-selected="true" data-tab="stock">My stock <span class="n" id="nav-stock">0</span></button>
+    <button role="tab" id="tab-catalog" aria-selected="false" data-tab="catalog">Catalog <span class="n" id="nav-cat">0</span></button>
+    <button role="tab" id="tab-locations" aria-selected="false" data-tab="locations">Locations <span class="n" id="nav-loc">0</span></button>
+    <button role="tab" id="tab-stats" aria-selected="false" data-tab="stats">Stats</button>
+  </nav>
+</header>
+
+<main>
+  <p class="crumbs"><a href="#" data-crumb="stock">Home</a><span class="sep">&#8250;</span><b id="crumb-here">My stock</b></p>
+  <section class="stats" id="stats-strip"></section>
+
+  <!-- ============ MY STOCK ============ -->
+  <section id="view-stock" role="tabpanel" aria-labeledby="tab-stock">
+    <div class="filters">
+      <div class="search">
+        <span class="mag" aria-hidden="true">⌕</span>
+        <input id="q" type="search" placeholder="Search, or type e.g.  format:120  location:Fridge  expired:yes" aria-label="Search film stock">
+      </div>
+      <select id="f-format" aria-label="Filter by format"><option value="">Any format</option></select>
+      <select id="f-type" aria-label="Filter by type"><option value="">Any type</option></select>
+      <select id="f-brand" aria-label="Filter by brand"><option value="">Any brand</option></select>
+      <select id="f-loc" aria-label="Filter by location"><option value="">Anywhere</option></select>
+      <select id="sortby" aria-label="Sort by">
+        <option value="name">Sort: name</option>
+        <option value="qty">Sort: most rolls</option>
+        <option value="expiry">Sort: expiry soonest</option>
+        <option value="brand">Sort: brand</option>
+      </select>
+    </div>
+
+    <div class="chips" id="chips">
+      <button class="chip" data-chip="instock" aria-pressed="true">In stock only <span class="n"></span></button>
+      <button class="chip" data-chip="fav" aria-pressed="false"><span class="heart">&#9829;</span> Favorites <span class="n"></span></button>
+      <button class="chip" data-chip="low" aria-pressed="false">Running low <span class="n"></span></button>
+      <button class="chip" data-chip="expired" aria-pressed="false">Expired <span class="n"></span></button>
+      <button class="chip" data-chip="soon" aria-pressed="false">Expires within a year <span class="n"></span></button>
+      <button class="chip" data-chip="unknown" aria-pressed="false">Date unknown <span class="n"></span></button>
+      <button class="chip" data-chip="none" aria-pressed="false">Out of Stock <span class="n"></span></button>
+      <button class="chip" data-chip="cold" aria-pressed="false">❄ Cold stored <span class="n"></span></button>
+    </div>
+    <div id="stocklist"></div>
+  </section>
+
+  <!-- ============ CATALOG ============ -->
+  <section id="view-catalog" role="tabpanel" aria-labeledby="tab-catalog" hidden>
+    <div class="filters">
+      <div class="search">
+        <span class="mag" aria-hidden="true">⌕</span>
+        <input id="cq" type="search" placeholder="Search the catalog" aria-label="Search catalog">
+      </div>
+      <button class="chip" id="cat-owned-filter" aria-pressed="false">Only what I own</button>
+      <button class="chip" id="cat-none-filter" aria-pressed="false">Only what's not in stock</button>
+    </div>
+    <div id="catlist"></div>
+  </section>
+
+  <!-- ============ LOCATIONS ============ -->
+  <section id="view-locations" role="tabpanel" aria-labeledby="tab-locations" hidden>
+    <div class="addbox">
+      <div style="flex:1 1 200px">
+        <label for="newloc">Add a storage location</label>
+        <input id="newloc" type="text" placeholder="e.g. Freezer 1, Camera bag, Desk drawer">
+      </div>
+      <div>
+        <label for="newloc-class">Storage class</label>
+        <select id="newloc-class">
+          <option value="room">Room temperature</option>
+          <option value="cold">Fridge (cool)</option>
+          <option value="frozen">Freezer (frozen)</option>
+        </select>
+      </div>
+      <button class="btn primary" id="addloc">Add location</button>
+    </div>
+    <div class="list-cards" id="loclist"></div>
+
+    <div class="addbox" style="margin-top:24px">
+      <div style="flex:1 1 200px">
+        <label for="newframe">Add a frame size for 120 and 220 rolls</label>
+        <input id="newframe" type="text" placeholder="e.g. 6×6, 6×7, 6×17">
+      </div>
+      <div>
+        <label for="newframe-exp">Exposures on a 120 roll</label>
+        <input id="newframe-exp" type="number" min="1" step="1" value="12">
+      </div>
+      <button class="btn primary" id="addframe">Add frame size</button>
+    </div>
+    <h3 class="cf-head">Exposures per roll by frame size <span class="loc-n" id="frame-n"></span></h3>
+    <p class="hint" style="margin:0 0 10px">A 220 roll is two loads of the same length, so it is always double the 120
+      number. Changing a number here changes what the app suggests from now on; rolls you have already
+      counted keep the number they were counted with.</p>
+    <div id="framelist"></div>
+  </section>
+
+  <!-- ============ STATS ============ -->
+  <section id="view-stats" role="tabpanel" aria-labeledby="tab-stats" hidden>
+    <div class="subtabs" id="stat-tabs">
+      <button class="chip" data-stat="overview" aria-pressed="true">Overview</button>
+      <button class="chip" data-stat="placement" aria-pressed="false">Placement</button>
+      <button class="chip" data-stat="expiry" aria-pressed="false">Expiry</button>
+      <button class="chip" data-stat="shopping" aria-pressed="false">Shopping</button>
+    </div>
+    <div id="statbody"></div>
+  </section>
+</main>
+
+<footer>
+  <span id="importnote">Data loaded from <code>exampleFilmStock.csv</code>.</span>
+
+</footer>
+
+<input type="file" id="csvfile" accept=".csv,text/csv" hidden>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- ---------- edit film ---------- -->
+<dialog id="dlg-edit">
+  <form method="dialog" class="inner">
+    <h2 id="edit-title">Edit film</h2>
+    <p class="lead" id="edit-sub"></p>
+    <div id="edit-fields"></div>
+    <div class="field" id="edit-frame-field" hidden>
+      <label for="edit-frame">Frame size its 120 and 220 rolls are wound for</label>
+      <select id="edit-frame"></select>
+    </div>
+    <h3 class="cf-head">Fields on this film <span class="loc-n" id="edit-cf-n"></span></h3>
+    <div id="edit-extra"></div>
+    <div class="cf-add">
+      <div class="field">
+        <label for="edit-new-name">Add a field</label>
+        <input id="edit-new-name" type="text" list="cf-names" placeholder="Name it, e.g. Purchase ref" autocomplete="off">
+        <datalist id="cf-names"></datalist>
+      </div>
+      <div class="field">
+        <label for="edit-new-val">Value</label>
+        <input id="edit-new-val" type="text" placeholder="Value, e.g. eBay lot 4411" autocomplete="off">
+      </div>
+      <button type="button" class="btn" id="edit-add-field"><span class="icon">&#65291;</span> Add field</button>
+    </div>
+    <div class="dlgfoot">
+      <button class="btn" type="button" id="edit-cancel">Cancel</button>
+      <button class="btn primary" type="button" id="edit-go">Save changes</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ---------- move stock ---------- -->
+<dialog id="dlg-move">
+  <form method="dialog" class="inner">
+    <h2>Move film</h2>
+    <p class="lead" id="move-sub"></p>
+    <div class="field">
+      <label for="move-qty">How many rolls</label>
+      <input id="move-qty" type="number" min="1" value="1">
+    </div>
+    <div class="field">
+      <label for="move-to">Move them to</label>
+      <select id="move-to"></select>
+    </div>
+    <div class="dlgfoot">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" id="move-go" value="ok">Move</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ---------- delete location ---------- -->
+<dialog id="dlg-deloc">
+  <form method="dialog" class="inner">
+    <h2 id="deloc-title">Move this film somewhere first</h2>
+    <p class="lead" id="deloc-sub"></p>
+    <div class="sumbox" id="deloc-sum"></div>
+    <div class="field">
+      <label for="deloc-to">Move all of it to</label>
+      <select id="deloc-to"></select>
+    </div>
+    <div class="dlgfoot">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn danger" id="deloc-go" value="ok">Move and delete</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ---------- add film ---------- -->
+<dialog id="dlg-add">
+  <form method="dialog" class="inner">
+    <h2>Add film to inventory</h2>
+    <p class="lead">Pick a film from the catalog — brand, type, format and speed fill themselves in.</p>
+    <div class="field">
+      <label for="add-stock">Film stock</label>
+      <select id="add-stock"></select>
+    </div>
+    <div class="field" id="add-frame-field" hidden>
+      <label for="add-frame">Frame size wound on the roll</label>
+      <select id="add-frame"></select>
+      <p class="hint" id="add-frame-hint"></p>
+    </div>
+    <div class="field">
+      <label id="add-expn-label" for="add-expn">Exposures per roll</label>
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <input id="add-expn" type="number" min="1" step="1" list="add-expn-list" placeholder="36"
+               autocomplete="off" style="flex:1 1 110px; min-width:90px">
+        <select id="add-unit" style="flex:1 1 150px; min-width:130px">
+          <option value="exp">exposures — canister or ready roll</option>
+          <option value="ft">feet — bulk roll</option>
+        </select>
+      </div>
+      <datalist id="add-expn-list"></datalist>
+      <p class="hint">Canisters are counted in exposures, bulk rolls in feet. Each length is its own line; the film's card adds them together.</p>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap">
+      <div class="field" style="flex:1 1 130px">
+        <label for="add-qty">Rolls</label>
+        <input id="add-qty" type="number" min="1" value="1">
+      </div>
+      <div class="field" style="flex:2 1 180px">
+        <label for="add-loc">Location</label>
+        <select id="add-loc"></select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="add-exp">Expiry — leave blank if unknown</label>
+      <input id="add-exp" type="text" placeholder="mm/yyyy, or blank">
+    </div>
+    <div class="dlgfoot">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" id="add-go" value="ok">Add to inventory</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+/* ============================================================
+   Data — normalized from exampleFilmStock.csv
+   ============================================================ */
+let RAW = [{"name":"Kodak Tri-X Pan 400","brand":"Kodak","emulsion":"Tri-X","type":"BW","format":"35mm","iso":400,"modIso":"100","exposures":36,"qty":2,"location":"Fridge","expKey":198912,"expKnown":true,"expDisplay":"1989"},{"name":"FujiFilm Press 800","brand":"FujiFilm","emulsion":"Press 800","type":"Color Negative","format":"35mm","iso":800,"modIso":"400","exposures":36,"qty":0,"location":"Fridge","expKey":200112,"expKnown":true,"expDisplay":"2001"},{"name":"FujiFilm Super HG 100","brand":"FujiFilm","emulsion":"Super HG 100","type":"Color Negative","format":"35mm","iso":100,"modIso":"25-50","exposures":24,"qty":0,"location":"Shelf","expKey":199302,"expKnown":true,"expDisplay":"02/1993"},{"name":"FujiFilm Superia 100","brand":"FujiFilm","emulsion":"Superia 100","type":"Color Negative","format":"35mm","iso":100,"modIso":"50","exposures":24,"qty":1,"location":"Shelf","expKey":200309,"expKnown":true,"expDisplay":"09/2003"},{"name":"FujiFilm Superia Press 200","brand":"FujiFilm","emulsion":"Superia Press 200","type":"Color Negative","format":"35mm","iso":200,"modIso":"100","exposures":36,"qty":1,"location":"Shelf","expKey":200309,"expKnown":true,"expDisplay":"09/2003"},{"name":"Perutz Primaera","brand":"Perutz","emulsion":"Perutz Primaera","type":"Color Negative","format":"35mm","iso":100,"modIso":"25-50","exposures":14,"qty":1,"location":"Shelf","expKey":200412,"expKnown":true,"expDisplay":"12/2004"},{"name":"Harman Phoenix","brand":"Harman","emulsion":"Phoenix I","type":"Color Negative","format":"35mm","iso":200,"modIso":"125","exposures":36,"qty":7,"location":"Fridge","expKey":202603,"expKnown":true,"expDisplay":"03/2026"},{"name":"Harman Phoenix","brand":"Harman","emulsion":"Phoenix I","type":"Color Negative","format":"35mm","iso":200,"modIso":"125","exposures":36,"qty":0,"location":"Shelf","expKey":202603,"expKnown":true,"expDisplay":"03/2026"},{"name":"Kodak Ektachrome","brand":"Kodak","emulsion":"E100","type":"Color Positive","format":"120","iso":100,"modIso":"","exposures":8,"qty":0,"location":"Shelf","expKey":202706,"expKnown":true,"expDisplay":"06/2027"},{"name":"FujiFilm Provia 100F","brand":"FujiFilm","emulsion":"Provia 100F","type":"Color Positive","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":2,"location":"Fridge","expKey":202706,"expKnown":true,"expDisplay":"06/2027"},{"name":"FujiFilm Provia 100F","brand":"FujiFilm","emulsion":"Provia 100F","type":"Color Positive","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":202706,"expKnown":true,"expDisplay":"06/2027"},{"name":"FPP Retrochrome","brand":"FPP","emulsion":"Retrochrome","type":"Color Positive","format":"35mm","iso":400,"modIso":"","exposures":24,"qty":1,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Harman Phoenix","brand":"Harman","emulsion":"Phoenix I","type":"Color Negative","format":"35mm","iso":200,"modIso":"125","exposures":36,"qty":0,"location":"Fridge","expKey":202512,"expKnown":true,"expDisplay":"12/2025"},{"name":"Harman RED","brand":"Harman","emulsion":"Phoenix RED","type":"Color Negative","format":"35mm","iso":125,"modIso":"125","exposures":36,"qty":0,"location":"Shelf","expKey":202607,"expKnown":true,"expDisplay":"07/2026"},{"name":"Harman Phoenix II","brand":"Harman","emulsion":"Phoenix II","type":"Color Negative","format":"35mm","iso":200,"modIso":"125","exposures":36,"qty":0,"location":"Shelf","expKey":202704,"expKnown":true,"expDisplay":"04/2027"},{"name":"Kodak Ektar","brand":"Kodak","emulsion":"Ektar","type":"Color Negative","format":"120","iso":100,"modIso":"","exposures":8,"qty":0,"location":"Shelf","expKey":202702,"expKnown":true,"expDisplay":"02/2027"},{"name":"Harman Phoenix","brand":"Harman","emulsion":"Phoenix I","type":"Color Negative","format":"120","iso":200,"modIso":"125","exposures":8,"qty":0,"location":"Shelf","expKey":202606,"expKnown":true,"expDisplay":"06/2026"},{"name":"Harman RED","brand":"Harman","emulsion":"Phoenix RED","type":"Color Negative","format":"120","iso":125,"modIso":"125","exposures":8,"qty":1,"location":"Shelf","expKey":202705,"expKnown":true,"expDisplay":"05/2027"},{"name":"Harman Phoenix II","brand":"Harman","emulsion":"Phoenix II","type":"Color Negative","format":"120","iso":200,"modIso":"125","exposures":8,"qty":0,"location":"Shelf","expKey":202705,"expKnown":true,"expDisplay":"05/2027"},{"name":"Harman Phoenix II","brand":"Harman","emulsion":"Phoenix II","type":"Color Negative","format":"120","iso":200,"modIso":"125","exposures":8,"qty":0,"location":"Fridge","expKey":202706,"expKnown":true,"expDisplay":"06/2027"},{"name":"CineStill 800T","brand":"CineStill","emulsion":"Vision 500T","type":"Color Negative","format":"35mm","iso":800,"modIso":"","exposures":36,"qty":2,"location":"Fridge","expKey":202707,"expKnown":true,"expDisplay":"07/2027"},{"name":"CineStill 800T","brand":"CineStill","emulsion":"Vision 500T","type":"Color Negative","format":"35mm","iso":800,"modIso":"","exposures":36,"qty":1,"location":"Shelf","expKey":202707,"expKnown":true,"expDisplay":"07/2027"},{"name":"KodaColor 100","brand":"KodaColor","emulsion":"KodaColor 100","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":1,"location":"Fridge","expKey":202709,"expKnown":true,"expDisplay":"09/2027"},{"name":"KodaColor 200","brand":"KodaColor","emulsion":"KodaColor 200","type":"Color Negative","format":"35mm","iso":200,"modIso":"","exposures":36,"qty":0,"location":"Fridge","expKey":202709,"expKnown":true,"expDisplay":"09/2027"},{"name":"KodaColor 100","brand":"KodaColor","emulsion":"KodaColor 100","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":202709,"expKnown":true,"expDisplay":"09/2027"},{"name":"Portra 800","brand":"Portra","emulsion":"Portra 800","type":"Color Negative","format":"35mm","iso":800,"modIso":"640","exposures":36,"qty":0,"location":"Shelf","expKey":202711,"expKnown":true,"expDisplay":"11/2027"},{"name":"FPP Color 120","brand":"FPP","emulsion":"FPP Color 120","type":"Color Negative","format":"120","iso":125,"modIso":"","exposures":8,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Color 120","brand":"FPP","emulsion":"FPP Color 120","type":"Color Negative","format":"120","iso":125,"modIso":"","exposures":8,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Portra 160","brand":"Portra","emulsion":"Portra 160","type":"Color Negative","format":"35mm","iso":160,"modIso":"","exposures":36,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Sun","brand":"FPP","emulsion":"FPP Sun","type":"Color Negative","format":"35mm","iso":1,"modIso":"","exposures":24,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Low ISO Color","brand":"FPP","emulsion":"FPP Low ISO Color","type":"Color Negative","format":"35mm","iso":1.6,"modIso":"","exposures":24,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"SantaColor 100","brand":"SantaColor","emulsion":"AeroColor IV","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":5,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"SantaColor 100","brand":"SantaColor","emulsion":"AeroColor IV","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":2,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Kodak UltraMax 400","brand":"Kodak","emulsion":"UltraMax 400","type":"Color Negative","format":"35mm","iso":400,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Kodak Gold 200","brand":"Kodak","emulsion":"Gold 200","type":"Color Negative","format":"35mm","iso":200,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Kodak Portra 400","brand":"Kodak","emulsion":"Portra 400","type":"Color Negative","format":"35mm","iso":400,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"LomoChrome Turquoise","brand":"LomoChrome","emulsion":"Lomochrome Torquoise","type":"Color Negative","format":"35mm","iso":100,"modIso":"200; box speed 100-400","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Kodak Ektar","brand":"Kodak","emulsion":"Ektar","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"RFL Vision 3 100D","brand":"RFL","emulsion":"Vision 50D","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":2,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"RFL Vision 3 100D","brand":"RFL","emulsion":"Vision 50D","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"RFL Night Shots 800T","brand":"RFL","emulsion":"Vision 500T","type":"Color Negative","format":"35mm","iso":800,"modIso":"","exposures":36,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"RFL Night Shots 800T","brand":"RFL","emulsion":"Vision 500T","type":"Color Negative","format":"35mm","iso":800,"modIso":"","exposures":36,"qty":2,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"RFL Day Shots 400D","brand":"RFL","emulsion":"Vision 250D","type":"Color Negative","format":"35mm","iso":400,"modIso":"","exposures":36,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"RFL Day Shots 400D","brand":"RFL","emulsion":"Vision 250D","type":"Color Negative","format":"35mm","iso":400,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Super Positive","brand":"FPP","emulsion":"FPP Super Positive","type":"BW Positive","format":"35mm","iso":0.8,"modIso":"","exposures":24,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Fine Grain Six","brand":"FPP","emulsion":"FPP Fine Grain Six","type":"BW","format":"35mm","iso":6,"modIso":"","exposures":24,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Svema Blue","brand":"Svema","emulsion":"Svema Blue","type":"BW","format":"35mm","iso":6,"modIso":"","exposures":24,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Low ISO BW","brand":"FPP","emulsion":"FPP Low ISO BW","type":"BW","format":"35mm","iso":6,"modIso":"","exposures":24,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Sonic 25","brand":"FPP","emulsion":"FPP Sonic 25","type":"BW","format":"35mm","iso":25,"modIso":"","exposures":24,"qty":0,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"FPP Sonic 25","brand":"FPP","emulsion":"FPP Sonic 25","type":"BW","format":"35mm","iso":25,"modIso":"","exposures":24,"qty":1,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Formula X","brand":"Celluloid Collective","emulsion":"Formula X","type":"BW","format":"35mm","iso":200,"modIso":"50-100","exposures":36,"qty":1,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Kentmere 100","brand":"Kentmere","emulsion":"Kentmere 100","type":"BW","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":203003,"expKnown":true,"expDisplay":"03/2030"},{"name":"Kentmere 100","brand":"Kentmere","emulsion":"Kentmere 100","type":"BW","format":"120","iso":100,"modIso":"","exposures":8,"qty":0,"location":"Shelf","expKey":202712,"expKnown":true,"expDisplay":"12/2027"},{"name":"Kentmere 400","brand":"Kentmere","emulsion":"Kentmere 400","type":"BW","format":"120","iso":400,"modIso":"","exposures":8,"qty":1,"location":"Shelf","expKey":202708,"expKnown":true,"expDisplay":"08/2027"},{"name":"Kentmere 400","brand":"Kentmere","emulsion":"Kentmere 400","type":"BW","format":"35mm","iso":400,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":203002,"expKnown":true,"expDisplay":"02/2030"},{"name":"FujiFilm 400","brand":"FujiFilm","emulsion":"Fuji 400","type":"Color Negative","format":"35mm","iso":400,"modIso":"","exposures":36,"qty":2,"location":"Fridge","expKey":202508,"expKnown":true,"expDisplay":"08/2025"},{"name":"Kodak ProImage 100","brand":"Kodak","emulsion":"ProImage 100","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":8,"location":"Fridge","expKey":202508,"expKnown":true,"expDisplay":"08/2025"},{"name":"Kodak ProImage 100","brand":"Kodak","emulsion":"ProImage 100","type":"Color Negative","format":"35mm","iso":100,"modIso":"","exposures":36,"qty":1,"location":"Shelf","expKey":202508,"expKnown":true,"expDisplay":"08/2025"},{"name":"FujiFilm 400","brand":"FujiFilm","emulsion":"Fuji 400","type":"Color Negative","format":"35mm","iso":400,"modIso":"","exposures":36,"qty":2,"location":"Shelf","expKey":202508,"expKnown":true,"expDisplay":"08/2025"},{"name":"Portra 160 VC","brand":"Portra","emulsion":"Portra 160VC","type":"Color Negative","format":"220","iso":160,"modIso":"40","exposures":16,"qty":1,"location":"Shelf","expKey":200307,"expKnown":true,"expDisplay":"07/2003"},{"name":"Agfa Agfapan APX 25","brand":"Agfa","emulsion":"Agfapan APX 25","type":"BW","format":"120","iso":25,"modIso":"12","exposures":8,"qty":5,"location":"Shelf","expKey":200501,"expKnown":true,"expDisplay":"01/2005"},{"name":"FujiFilm 200","brand":"FujiFilm","emulsion":"Fuji 200","type":"Color Negative","format":"35mm","iso":200,"modIso":"","exposures":36,"qty":0,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Panther Air 100 (Kodak Aerocolor 2460)","brand":"Panther","emulsion":"AeroColor IV","type":"Color Negative","format":"120","iso":100,"modIso":"","exposures":8,"qty":2,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Panther Air 100 (Kodak Aerocolor 2460)","brand":"Panther","emulsion":"AeroColor IV","type":"Color Negative","format":"120","iso":100,"modIso":"","exposures":8,"qty":1,"location":"Shelf","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Reflx Lab Pro 100","brand":"Reflx","emulsion":"AeroColor IV","type":"Color Negative","format":"220","iso":100,"modIso":"","exposures":16,"qty":1,"location":"Fridge","expKey":202701,"expKnown":true,"expDisplay":"01/2027"},{"name":"Reflx Lab Pro 100","brand":"Reflx","emulsion":"AeroColor IV","type":"Color Negative","format":"220","iso":100,"modIso":"","exposures":16,"qty":1,"location":"Shelf","expKey":202701,"expKnown":true,"expDisplay":"01/2027"},{"name":"FujiFilm Velvia 50","brand":"FujiFilm","emulsion":"Velvia 50","type":"Color Positive","format":"220","iso":50,"modIso":"50?","exposures":16,"qty":4,"location":"Fridge","expKey":200111,"expKnown":true,"expDisplay":"11/2001"},{"name":"FujiFilm Velvia 50","brand":"FujiFilm","emulsion":"Velvia 50","type":"Color Positive","format":"220","iso":50,"modIso":"50?","exposures":16,"qty":0,"location":"Shelf","expKey":200111,"expKnown":true,"expDisplay":"11/2001"},{"name":"Kodak E200","brand":"Kodak","emulsion":"E200","type":"Color Positive","format":"120","iso":200,"modIso":"100?; date unreadable: 06/200","exposures":8,"qty":5,"location":"Fridge","expKey":null,"expKnown":false,"expDisplay":""},{"name":"Kodak E200","brand":"Kodak","emulsion":"E200","type":"Color Positive","format":"220","iso":200,"modIso":"100?","exposures":16,"qty":1,"location":"Fridge","expKey":200110,"expKnown":true,"expDisplay":"10/2001"},{"name":"Kodak E100VS","brand":"Kodak","emulsion":"E100","type":"Color Positive","format":"220","iso":100,"modIso":"Pull 2","exposures":16,"qty":3,"location":"Fridge","expKey":200712,"expKnown":true,"expDisplay":"12/2007"},{"name":"Kodak E100VS","brand":"Kodak","emulsion":"E100","type":"Color Positive","format":"220","iso":100,"modIso":"Pull 2","exposures":16,"qty":1,"location":"Fridge","expKey":200302,"expKnown":true,"expDisplay":"02/2003"},{"name":"Kodak Gold 200","brand":"Kodak","emulsion":"Gold 200","type":"Color Negative","format":"120","iso":200,"modIso":"","exposures":8,"qty":10,"location":"Shelf","expKey":202806,"expKnown":true,"expDisplay":"06/2028"}];
+let RAW_LOC = [{"name":"Freezer","storage":"frozen"},{"name":"Fridge","storage":"cold"},{"name":"Shelf","storage":"room"}];
+
+/* ============================================================
+   State
+   ============================================================ */
+let rows = [], locations = [], nextId = 1;
+const state = { tab:'stock', q:'', chip:'', instockOnly:true, statTab:'overview',
+                f:{format:'', type:'', brand:'', loc:''}, sort:'name',
+                cq:'', catOwned:false, catNone:false };
+
+/* Every line keeps the catalog key it was loaded with, so edits stay attached to the
+   film even after you rename it, and the CSV stays the thing we can reset back to. */
+function reset(){
+  rows = RAW.map((r,i) => ({...r, id: nextId++, origKey: stockKey(r), rawIndex:i, extra: {...(r.extra || {})}}));
+  locations = RAW_LOC.map(l => ({...l}));
+  applyEdits();
+}
+
+/* ---- edits + custom fields: the second thing that persists ---- */
+let edits = {}, customFields = [];
+/* A film is name + format + box speed. Roll length left the key on purpose: 3 rolls of Gold 200 at
+   24 exposures and 4 rolls at 36 are one film on one card, two lines, and the exposures add up.
+   Keys saved before that change are folded onto the new shape instead of being forgotten. */
+const refilm = k => { const p = String(k).split('|'); return p.length === 4 ? p.slice(0,3).join('|') : String(k); };
+try{ const old = JSON.parse(localStorage.getItem('fst-edits') || '{}');
+     edits = {}; Object.keys(old).forEach(k => { edits[refilm(k)] = old[k]; });
+   }catch(e){ edits = {}; }
+try{ customFields = JSON.parse(localStorage.getItem('fst-fields') || '[]'); }catch(e){ customFields = []; }
+
+function applyEdits(){
+  rows.forEach(r => {
+    const e = edits[r.origKey];
+    if(!('extra' in r)) r.extra = {};       /* a line may already carry fields read from the CSV */
+    if(!e) return;                          /* no stored edit for this film: leave the file's values alone */
+    if(e.patch){ const p = isBulk(r) ? {...e.patch} : e.patch;
+               if(isBulk(r)) delete p.exposures;      /* a film-level length never overwrites feet */
+               Object.assign(r, p); }
+    r.extra = {...(e.extra || {})};
+  });
+}
+function persistEdits(){
+  const store = {};
+  rows.forEach(r => {
+    const raw = (r.rawIndex != null) ? RAW[r.rawIndex] : null;
+    const patch = {name:r.name, brand:r.brand, emulsion:r.emulsion, type:r.type,
+                   format:r.format, iso:r.iso, modIso:r.modIso, exposures:r.exposures};
+    const changed = !!raw && Object.keys(patch).some(k => String(raw[k] ?? '') !== String(patch[k] ?? ''));
+    const extra = r.extra || {};
+    if(changed || Object.keys(extra).length) store[r.origKey] = {patch, extra};
+  });
+  edits = store;
+  try{
+    localStorage.setItem('fst-edits', JSON.stringify(store));
+    localStorage.setItem('fst-fields', JSON.stringify(customFields));
+  }catch(e){}
+}
+function clearEdits(){
+  edits = {}; customFields = [];
+  try{ localStorage.setItem('fst-edits','{}'); localStorage.setItem('fst-fields','[]'); }catch(e){}
+}
+const BUILTIN = ['name','brand','emulsion','type','format','iso','modIso','exposures',
+                 'quantity','qty','location','expiry','exposure'];
+const extraBits = o => Object.keys(o || {})
+  .filter(k => String(o[k] ?? '').trim() !== '')
+  .map(k => `<i>${esc(k)}: ${esc(o[k])}</i>`).join('');
+
+reset();
+
+/* ============================================================
+   CSV layer — the file is the store, this page is a client of it
+   ============================================================ */
+const CSV_COLS = ['Name','Brand','Emulsion Name','Expiration','Type','Format','Location',
+                  'Exp','ISO','Modified ISO','Quantity','Total Exposures','Favorite'];
+
+function splitCSV(text){
+  const out = []; let row = [], cell = '', q = false;
+  text = String(text || '').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  for(let i = 0; i < text.length; i++){
+    const c = text[i];
+    if(q){ if(c === '"'){ if(text[i+1] === '"'){ cell += '"'; i++; } else q = false; } else cell += c; }
+    else if(c === '"') q = true;
+    else if(c === ','){ row.push(cell); cell = ''; }
+    else if(c === '\n'){ row.push(cell); out.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if(cell !== '' || row.length){ row.push(cell); out.push(row); }
+  return out.filter(r => r.some(x => x.trim() !== ''));
+}
+function csvCell(v){
+  const s = v == null ? '' : String(v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+const FMT_CANON = {'35':'35mm','135':'35mm','35mm':'35mm','120':'120','220':'220','620':'620',
+                   '110':'110','126':'126','127':'127','828':'828','4x5':'4x5','4x5 sheet':'4x5'};
+function normFormat(s){
+  const t = String(s || '').trim(), k = t.toLowerCase().replace(/\s+/g,' ');
+  return FMT_CANON[k] || t || 'unknown';
+}
+/* 120 and 220 rolls: what decides the exposures count is the frame size the film is wound for,
+   not a number to remember. The table below is the user's — editable on the Locations tab, kept in
+   localStorage, and written out as a Frame column so a number can be explained a year later.
+   A 220 roll is two loads of the same length, so only the 120 count is stored and 220 doubles it. */
+const FRAME_DEFAULT = [['6\u00d74.5', 16], ['6\u00d76', 12], ['6\u00d77', 10], ['6\u00d79', 8]];
+let frames = FRAME_DEFAULT.map((f, i) => ({id: 'F' + (i + 1), name: f[0], exp120: f[1]}));
+let nextFrame = frames.length + 1;
+const isRollFormat = fmt => /^(120|220)$/.test(String(fmt || '').trim());
+const expOn120 = f => Math.max(1, parseInt(f && f.exp120, 10) || 0);
+function normFrameText(s){                          /* 6x6, 6x6, 6X6 mm all the same frame size */
+  return String(s || '').toLowerCase().replace(/[\u00d7x*]/g, '').replace(/[\s.]/g, '').replace(/mm/g, '');
+}
+const frameName = id => { const f = frames.find(x => x.id === id); return f ? f.name : ''; };
+const expForFrame = (id, fmt) => { const f = frames.find(x => x.id === id);
+                                   return f ? expOn120(f) * (/^220/.test(String(fmt)) ? 2 : 1) : null; };
+const frameNamed = n => { const t = normFrameText(n); return t ? frames.find(f => normFrameText(f.name) === t) : null; };
+function frameGuess(fmt, len){                      /* the number itself says what the frame size was */
+  if(!isRollFormat(fmt)) return '';
+  const f = frames.find(x => expForFrame(x.id, fmt) === +len);
+  return f ? f.id : '';
+}
+const frameOf = r => isBulk(r) || !isRollFormat(r.format) ? ''
+                   : (r.frame && frameName(r.frame) ? r.frame : frameGuess(r.format, r.exposures));
+const framesJSON = () => frames.map(f => ({id: f.id, name: f.name, exp120: expOn120(f)}));
+function saveFrames(){ try{ localStorage.setItem('fst-frames', JSON.stringify(framesJSON())); }catch(e){} }
+function loadFrames(){
+  let f = null; try{ f = JSON.parse(localStorage.getItem('fst-frames') || 'null'); }catch(e){ return; }
+  if(!Array.isArray(f)) return;
+  const t = f.filter(x => x && String(x.name || '').trim() && expOn120(x) >= 1)
+             .map(x => ({id: String(x.id || ''), name: String(x.name).trim(), exp120: expOn120(x)}))
+             .filter((x, i, a) => x.id && a.findIndex(o => o.id === x.id) === i);
+  if(!t.length) return;
+  frames = t;
+  nextFrame = 1 + Math.max(0, ...t.map(x => parseInt(String(x.id).replace(/\D/g, ''), 10) || 0));
+}
+function resetFrames(){ frames = FRAME_DEFAULT.map((f, i) => ({id: 'F' + (i + 1), name: f[0], exp120: f[1]}));
+                        nextFrame = frames.length + 1; saveFrames(); }
+function adoptFrames(t){                            /* a remembered table wins over the defaults */
+  if(!Array.isArray(t) || !t.length) return;
+  frames = t.filter(x => x && String(x.name || '').trim() && expOn120(x) >= 1)
+            .map(x => ({id: String(x.id || ''), name: String(x.name).trim(), exp120: expOn120(x)}))
+            .filter(x => x.id);
+  nextFrame = 1 + Math.max(0, ...frames.map(x => parseInt(String(x.id).replace(/\D/g, ''), 10) || 0));
+  saveFrames();
+}
+function ensureFrame(name, len, fmt){               /* a file may name a size this table has never seen */
+  if(!String(name || '').trim()) return '';
+  const hit = frameNamed(name); if(hit) return hit.id;
+  const per120 = Math.max(1, /^220/.test(String(fmt)) ? Math.round((+len || 0) / 2) : (+len || 0));
+  const f = {id: 'F' + (nextFrame++), name: String(name).trim(), exp120: per120};
+  frames.push(f); saveFrames();
+  return f.id;
+}
+function normExpiry(s){
+  const t = String(s || '').trim();
+  if(!t || /^(unknown|n\/?a|none|never|-)$/i.test(t)) return {expKey:null, expKnown:false, expDisplay:''};
+  let m = t.match(/^(\d{1,2})\s*[\/.\-]\s*(\d{4})$/);
+  if(m && +m[1] >= 1 && +m[1] <= 12)
+    return {expKey:(+m[2])*100 + (+m[1]), expKnown:true, expDisplay:String(+m[1]).padStart(2,'0') + '/' + m[2]};
+  m = t.match(/^(\d{4})\s*[\/.\-]\s*(\d{1,2})$/);
+  if(m && +m[2] >= 1 && +m[2] <= 12)
+    return {expKey:(+m[1])*100 + (+m[2]), expKnown:true, expDisplay:String(+m[2]).padStart(2,'0') + '/' + m[1]};
+  m = t.match(/^(\d{4})$/);                       /* a bare year is still a date: assume December */
+  if(m) return {expKey:(+m[1])*100 + 12, expKnown:true, expDisplay:m[1]};
+  return {expKey:null, expKnown:false, expDisplay:'', expUnreadable:t};
+}
+function numOrText(s){
+  const t = String(s == null ? '' : s).trim();
+  return /^-?\d+(\.\d+)?$/.test(t) ? +t : t;
+}
+function normISO(s){                              /* 100-400 -> box speed 100, the range kept as a note */
+  const t = String(s == null ? '' : s).trim();
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*[-\u2013]\s*(\d+(?:\.\d+)?)$/);
+  if(m) return {iso: numOrText(m[1]), note: 'box speed ' + m[1] + '-' + m[2]};
+  return {iso: numOrText(t || '?'), note: ''};
+}
+function parseStockCSV(text, roster){
+  const recs = splitCSV(text);
+  if(!recs.length) throw new Error('That file has no rows in it');
+  const head = recs[0].map(x => x.trim().replace(/^\uFEFF/,''));
+  const col = {}; head.forEach((x,i) => col[x.toLowerCase()] = i);
+  if(col.name === undefined) throw new Error('No “Name” column — that is not a film stock CSV');
+  const pick = (r,name) => { const i = col[name.toLowerCase()]; return i === undefined ? '' : String(r[i] ?? '').trim(); };
+  const known = new Map(); (roster || []).forEach(l => known.set(l.name.toLowerCase(), l.name));
+  const locOf = raw => { const t = String(raw || '').trim().replace(/\s+/g,' ');
+                         if(!t) return 'Unassigned';
+                         const k = t.toLowerCase(); if(known.has(k)) return known.get(k);
+                         known.set(k, t); return t; };
+  const lines = [], warnings = [], favorites = [], notes = [];
+  const reserved = /^(unit|total feet|frame)$/i;      /* ours, not the user's custom fields */
+  head.forEach(x => { if(!CSV_COLS.some(c => c.toLowerCase() === x.toLowerCase()) && !reserved.test(x.trim())) notes.push(x); });
+  recs.slice(1).forEach((r,i) => {
+    const name = pick(r,'Name'); if(!name){ warnings.push('row ' + (i+2) + ': no film name, skipped'); return; }
+    const exp = normExpiry(pick(r,'Expiration')), speed = normISO(pick(r,'ISO'));
+    if(exp.expUnreadable) warnings.push('row ' + (i+2) + ': expiry \u201c' + exp.expUnreadable + '\u201d is not a date, kept as unknown');
+    const qty = parseInt(pick(r,'Quantity'), 10);
+    const fmt = normFormat(pick(r,'Format'));
+    const frame = ensureFrame(pick(r,'Frame'), parseInt(pick(r,'Exp'), 10) || 0, fmt);
+    const extra = {};
+    notes.forEach(x => { const v = pick(r,x); if(v) extra[x] = v; });
+    lines.push({name, brand: pick(r,'Brand'), emulsion: pick(r,'Emulsion Name'),
+                type: pick(r,'Type') || 'unknown', format: fmt, frame,
+                location: locOf(pick(r,'Location')),
+                exposures: parseInt(pick(r,'Exp'), 10) || 0,
+                unit: /^(f|ft|feet|bulk)/i.test(pick(r,'Unit')) ? 'ft' : 'exp',
+                iso: speed.iso,
+                modIso: [pick(r,'Modified ISO'), speed.note,
+                         exp.expUnreadable ? 'date unreadable: ' + exp.expUnreadable : '']
+                        .filter(Boolean).join('; '),
+                qty: isNaN(qty) ? 0 : Math.max(0, qty),
+                expKey: exp.expKey, expKnown: exp.expKnown, expDisplay: exp.expDisplay, extra});
+    if(/^(y|1|true|yes)$/i.test(pick(r,'Favorite')))
+      favorites.push(name + '|' + normFormat(pick(r,'Format')) + '|' + numOrText(pick(r,'ISO')));
+  });
+  /* one line per film + place + batch: the same film, same place, same date is one batch */
+  const merged = new Map();
+  lines.forEach(l => {
+    const k = [l.name, l.format, l.iso, l.unit, l.exposures, l.location, l.expKey ?? '',
+               l.frame || frameGuess(l.format, l.exposures)].join('|');
+    if(!merged.has(k)) merged.set(k, {...l, extra: {...l.extra}});
+    else { const m = merged.get(k); m.qty += l.qty; Object.assign(m.extra, l.extra);
+           warnings.push('\u201c' + l.name + '\u201d in ' + l.location + ' was listed twice for the same batch \u2014 quantities combined'); }
+  });
+  const fields = notes.filter(x => [...merged.values()].some(l => l.extra[x]));
+  return {lines: [...merged.values()], locations: [...known.keys()].map(k => ({name: known.get(k)})),
+          favorites, fields, warnings};
+}
+function rowsToCSV(rs, fields, favSet){
+  const inUse = (fields || []).filter(f => (rs || []).some(r => String((r.extra || {})[f] ?? '') !== ''));
+  const bulk = (rs || []).some(r => r.unit === 'ft');   /* the file grows two columns only if bulk film is in it */
+  const framed = (rs || []).some(r => frameOf(r));
+  const order = (a,b) => a.name.localeCompare(b.name) || String(a.format).localeCompare(String(b.format))
+                    || a.location.localeCompare(b.location) || (a.expKey ?? 0) - (b.expKey ?? 0);
+  const body = (rs || []).slice().sort(order).map(r => {
+    const cells = [r.name, r.brand, r.emulsion, r.expDisplay || '', r.type, r.format, r.location,
+                   r.exposures, r.iso, r.modIso || '', r.qty,
+                   isBulk(r) ? '' : cansExp(r),                       /* feet are not exposures */
+                   favSet && favSet.has(stockKey(r)) ? 'yes' : 'no'];
+    if(bulk) cells.push(isBulk(r) ? 'feet' : 'exposures', isBulk(r) ? bulkFeet(r) : '');
+    if(framed) cells.push(frameName(frameOf(r)));
+    inUse.forEach(f => cells.push(String((r.extra || {})[f] ?? '')));
+    return cells.map(csvCell).join(',');
+  });
+  return CSV_COLS.concat(bulk ? ['Unit','Total Feet'] : [], framed ? ['Frame'] : [], inUse)
+                  .join(',') + '\n' + body.join('\n') + '\n';
+}
+const csvText = () => rowsToCSV(rows, customFields, favs);
+
+/* ============================================================
+   Persistence — localStorage always, the CSV file when allowed
+   ============================================================ */
+let sourceLabel = 'exampleFilmStock.csv', fileHandle = null, rememberedHandle = null;
+let unsaved = 0, savedAt = '', loadNotes = [], fingerprint = null, saveTimer = null;
+let readOnlyLoad = false, downloadedAt = '', loadedText = null;   /* what this browser can do with the file */
+const BAKED = RAW.map(r => ({...r, extra: {...(r.extra || {})}}));   /* the shipped copy, kept for Reset */
+const BAKED_LOC = RAW_LOC.map(l => ({...l}));
+
+const rosterJSON = () => locations.map(l => ({name: l.name, storage: l.storage}));
+const nowTime = () => new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+function saveFavs(){ try{ localStorage.setItem('fst-favs', JSON.stringify([...favs])); }catch(e){} }
+function persistState(){
+  try{
+    localStorage.setItem('fst-state', JSON.stringify({csv: csvText(), locations: rosterJSON(),
+                                                      frames: framesJSON(), label: sourceLabel, at: Date.now()}));
+    localStorage.setItem('fst-locs', JSON.stringify(rosterJSON()));
+  }catch(e){}
+}
+function adoptCSV(text, label, roster, frameTable){
+  adoptFrames(frameTable);
+  const base = (roster && roster.length ? roster : null)
+            || JSON.parse(localStorage.getItem('fst-locs') || 'null') || RAW_LOC;
+  const parsed = parseStockCSV(text, base.map(l => ({name: l.name})));
+  clearEdits();                                   /* the file is the source of truth from here on */
+  RAW = parsed.lines;
+  const cls = new Map(base.map(l => [String(l.name).toLowerCase(), l.storage || 'room']));
+  const seen = new Map(); const rosterOut = [];
+  base.forEach(l => { const k = String(l.name).toLowerCase();
+                      if(!seen.has(k)){ seen.set(k, l.name); rosterOut.push({name: l.name, storage: cls.get(k) || 'room'}); } });
+  parsed.locations.forEach(l => { const k = l.name.toLowerCase();
+                                  if(!seen.has(k)){ seen.set(k, l.name); rosterOut.push({name: l.name, storage: 'room'}); } });
+  locations = rosterOut; RAW_LOC = rosterOut.map(l => ({...l}));
+  nextId = 1; reset();
+  parsed.favorites.forEach(k => favs.add(k)); saveFavs();
+  customFields = parsed.fields;
+  sourceLabel = label; loadNotes = parsed.warnings; loadedText = text;
+  fingerprint = null; unsaved = 0;
+  syncSelects(); render();
+  return parsed;
+}
+function restoreState(){
+  let st = null; try{ st = JSON.parse(localStorage.getItem('fst-state') || 'null'); }catch(e){ st = null; }
+  if(!st || !st.csv) return false;
+  try{ adoptCSV(st.csv, st.label || sourceLabel, st.locations, st.frames); savedAt = st.at ? new Date(st.at).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : ''; }
+  catch(e){ return false; }
+  return true;
+}
+
+function watchForChanges(){
+  const now = csvText() + '\u0000' + JSON.stringify(rosterJSON()) + '\u0000'
+            + JSON.stringify(framesJSON()) + '\u0000' + [...favs].sort().join(';');
+  if(fingerprint === null){ fingerprint = now; return; }
+  if(now === fingerprint) return;
+  fingerprint = now; unsaved++; saveFrames(); persistState(); updateFileUI();
+  if(fileHandle){
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => writeFile(fileHandle, csvText())
+      .then(() => { unsaved = 0; savedAt = nowTime(); updateFileUI(); toast('Saved into ' + fileHandle.name); })
+      .catch(() => toast('Could not write ' + fileHandle.name)), 700);
+  }
+}
+function updateFileUI(){
+  const st = $('#filestate'), badge = $('#unsaved'), save = $('#savecsv');
+  const changes = unsaved ? unsaved + ' unsaved change' + (unsaved === 1 ? '' : 's') : 'no changes';
+  if(badge) badge.textContent = unsaved > 0 ? String(unsaved) : '';
+  if(st){
+    let txt;
+    if(fileHandle)        txt = sourceLabel + ' · autosaving' + (savedAt ? ' · last saved ' + savedAt : '');
+    else if(readOnlyLoad) txt = 'showing ' + sourceLabel + ' · read-only in this browser · ' + changes + ', Save downloads a copy';
+    else if(downloadedAt) txt = 'downloaded ' + sourceLabel + ' at ' + downloadedAt + ' · ' + changes
+                            + ' · serve the folder over http to write in place';
+    else                  txt = 'no file attached · ' + changes + ' kept in this browser'
+                            + (rememberedHandle ? ' · Save writes straight into ' + sourceLabel : '');
+    if(st.textContent !== txt) st.textContent = txt;
+  }
+  if(save){
+    const label = fileHandle ? 'Saved into ' + sourceLabel : 'Save to CSV';
+    if(save.textContent.replace(/\d+$/,'') !== label) save.textContent = label;
+    if(badge) save.appendChild(badge);
+  }
+}
+/* ---- File System Access API, with a download fallback everywhere else ---- */
+const IDB = {
+  db(){ return new Promise((res,rej) => { const rq = indexedDB.open('fst-files', 1);
+        rq.onupgradeneeded = () => rq.result.createObjectStore('h');
+        rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); },
+  async set(k,v){ const d = await this.db(); await new Promise((r,j) => { const t = d.transaction('h','readwrite');
+        t.objectStore('h').put(v,k); t.oncomplete = r; t.onerror = () => j(t.error); }); d.close(); },
+  async get(k){ const d = await this.db(); const v = await new Promise((r,j) => { const t = d.transaction('h','readonly');
+        const q = t.objectStore('h').get(k); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); }); d.close(); return v; },
+};
+async function verifyPermission(handle, rw){
+  const o = {mode: rw ? 'readwrite' : 'read'};
+  if(await handle.queryPermission(o) === 'granted') return true;
+  return (await handle.requestPermission(o)) === 'granted';
+}
+async function writeFile(handle, text){ const w = await handle.createWritable(); await w.write(text); await w.close(); }
+function downloadCSV(text){
+  const url = URL.createObjectURL(new Blob([text], {type:'text/csv;charset=utf-8'}));
+  const a = document.createElement('a'); a.href = url; a.download = 'exampleFilmStock.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+async function loadCSV(){
+  if(window.showOpenFilePicker){
+    try{
+      const [handle] = await window.showOpenFilePicker({multiple: false,
+        types: [{description: 'Film stock CSV', accept: {'text/csv': ['.csv']}}]});
+      if(!await verifyPermission(handle, true)){ toast('Permission denied \u2014 nothing loaded'); return; }
+      fileHandle = handle; rememberedHandle = handle; readOnlyLoad = false; downloadedAt = '';
+      try{ await IDB.set('csvHandle', handle); }catch(e){}
+      const text = await (await handle.getFile()).text();
+      const parsed = adoptCSV(text, handle.name, null);
+      toast('Loaded ' + handle.name + ' \u2014 ' + parsed.lines.length + ' lines, '
+            + parsed.lines.reduce((s,r) => s + r.qty, 0) + ' rolls'
+            + (parsed.warnings.length ? ' \u00b7 ' + parsed.warnings.length + ' note(s) below' : ''));
+      return;
+    }catch(e){ if(e && e.name === 'AbortError') return; }
+  }
+  $('#csvfile').click();
+}
+async function saveCSV(){
+  const text = csvText();
+  try{
+    if(!fileHandle && rememberedHandle && await verifyPermission(rememberedHandle, true)) fileHandle = rememberedHandle;
+    if(!fileHandle && window.showSaveFilePicker){
+      fileHandle = await window.showSaveFilePicker({suggestedName: 'exampleFilmStock.csv',
+        types: [{description: 'Film stock CSV', accept: {'text/csv': ['.csv']}}]});
+      rememberedHandle = fileHandle;
+      try{ await IDB.set('csvHandle', fileHandle); }catch(e){}
+    }
+    if(fileHandle){ await writeFile(fileHandle, text); unsaved = 0; savedAt = nowTime(); updateFileUI();
+                    toast('Saved into ' + fileHandle.name); return; }
+  }catch(e){ if(e && e.name === 'AbortError'){ return; } }
+  downloadCSV(text); unsaved = 0; downloadedAt = nowTime(); updateFileUI();
+  toast('Downloaded exampleFilmStock.csv \u2014 a page opened from disk cannot write back into its own folder. '
+        + 'Replace the old file with it, or run \u201cpython3 -m http.server\u201d in the folder and open '
+        + 'http://localhost:8000/prototype.html to save in place.');
+}
+
+/* favorites are the one thing that persists — retyping them every reload would be annoying */
+let favs = new Set();
+try{ favs = new Set(JSON.parse(localStorage.getItem('fst-favs') || '[]').map(refilm)); }catch(e){}
+try{ localStorage.setItem('fst-favs', JSON.stringify([...favs])); }catch(e){}
+function isFav(r){ return favs.has(stockKey(r)); }
+function toggleFav(key){
+  if(favs.has(key)) favs.delete(key); else favs.add(key);
+  try{ localStorage.setItem('fst-favs', JSON.stringify([...favs])); }catch(e){}
+  render();
+  toast(favs.has(key) ? 'Pinned to the top of My stock' : 'Removed from favorites');
+}
+
+/* ---------- helpers ---------- */
+const TODAY_KEY = (() => { const d=new Date(); return d.getFullYear()*100 + d.getMonth()+1; })();
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtDate = k => k==null ? null : (String(k).slice(4,6) + '/' + String(k).slice(0,4));
+const locOf = name => locations.find(l => l.name === name) || {name, storage:'room'};
+const clsIcon = s => s==='frozen' ? '❄❄' : s==='cold' ? '❄' : '';
+
+/* expiry status: unknown | expired | soon | ok */
+function expiry(r){
+  if(!r.expKnown || r.expKey==null) return 'unknown';
+  if(r.expKey < TODAY_KEY) return 'expired';
+  const y = Math.floor(r.expKey/100), m = r.expKey%100;
+  const soonKey = (TODAY_KEY%100) > 91 ? (Math.floor(TODAY_KEY/100)+1)*100 + ((TODAY_KEY%100)-9) : (Math.floor(TODAY_KEY/100))*100 + ((TODAY_KEY%100)+9);
+  return (y*100+m) <= soonKey ? 'soon' : 'ok';
+}
+/* A line's length is counted in EXPOSURES for canisters and ready rolls, and in FEET for a bulk
+   roll you cut yourself. `exposures` holds the number, `unit` says what it counts ('exp' | 'ft');
+   lines without a unit are exposures, so older data and older files need no migration. */
+/* Function declarations, not const arrows: reset() runs at load time (below the data) and
+   reaches isBulk through applyEdits, which a const declared further down cannot answer yet. */
+function isBulk(r){ return r.unit === 'ft'; }
+function unitOf(r){ return r.unit === 'ft' ? 'ft' : 'exp'; }
+const lenLabel = r => r.exposures + (isBulk(r) ? ' ft' : ' exp');
+const frameChip = r => { const id = frameOf(r);
+                         return id ? `<i title="wound for ${esc(frameName(id))}">${esc(frameName(id))}</i>` : ''; };
+const cansExp = r => isBulk(r) ? 0 : r.qty * r.exposures;      /* exposures you could actually shoot */
+const bulkFeet = r => isBulk(r) ? r.qty * r.exposures : 0;     /* bulk is counted in feet, not guesses */
+const bulkTotal = ls => ls.reduce((s,r) => s + bulkFeet(r), 0);
+
+const LOW_AT = 3;   // running low = fewer than 3 rolls of a film left, counted across every location
+let rollTotals = new Map();
+function recount(){ rollTotals = new Map();
+  rows.forEach(r => { const k = stockKey(r); rollTotals.set(k, (rollTotals.get(k) || 0) + r.qty); }); }
+function filmRolls(r){ const t = rollTotals.get(stockKey(r)); return t == null ? r.qty : t; }
+function isLow(r){ const t = filmRolls(r); return t > 0 && t < LOW_AT; }
+function expLabel(r){
+  const s = expiry(r), d = r.expDisplay || fmtDate(r.expKey);
+  if(s === 'unknown') return {t:'date unknown', c:''};
+  if(s === 'expired')  return {t:'expired ' + d, c:'bad'};
+  if(s === 'soon')     return {t:'expires ' + d, c:'warn'};
+  return {t:'good to ' + d, c:'ok'};
+}
+
+/* ---------- derived collections ---------- */
+function stockKey(r){ return r.name + '|' + r.format + '|' + r.iso; }
+function catalog(){
+  const m = new Map();
+  rows.forEach(r => {
+    const k = stockKey(r);
+    if(!m.has(k)) m.set(k, {key:k, orig:r.origKey, name:r.name, brand:r.brand, emulsion:r.emulsion, type:r.type,
+                            format:r.format, iso:r.iso, modIso:r.modIso, exposures:r.exposures,
+                            variants:new Map(), varList:[], expo:0, feet:0,
+                            extra:{}, qty:0, lines:0, spots:new Set()});
+    const c = m.get(k); c.qty += r.qty; c.lines++; c.spots.add(r.location);
+    c.expo += cansExp(r); c.feet += bulkFeet(r);
+    const vk = unitOf(r) + '|' + r.exposures;
+    c.variants.set(vk, (c.variants.get(vk) || 0) + r.qty);
+    Object.assign(c.extra, r.extra || {});
+  });
+  const out = [...m.values()];
+  out.forEach(c => { c.varList = [...c.variants.keys()].sort((a,b) => a.localeCompare(b) || (+a.split('|')[1]) - (+b.split('|')[1]));
+                     c.expLengths = c.varList.filter(k => k.indexOf('exp|') === 0).map(k => +k.split('|')[1]);
+                     c.bulkLengths = c.varList.filter(k => k.indexOf('ft|') === 0).map(k => +k.split('|')[1]);
+                     const only = c.varList.length === 1 ? c.varList[0].split('|') : null;
+                     c.exposures = only ? +only[1] : null; });
+  return out.sort((a,b) => a.name.localeCompare(b.name));
+}
+/* how one film's lengths are written on a card, whichever unit each line is counted in */
+function variantBits(c, word){
+  const v = c.varList || [];
+  if(!v.length) return `<i>${esc(c.exposures)} ${word}</i>`;
+  return v.map(k => {
+    const u = k.split('|')[0], e = k.split('|')[1], q = c.variants.get(k);
+    const thing = u === 'ft' ? (q === 1 ? 'bulk roll' : 'bulk rolls') : (q === 1 ? 'roll' : 'rolls');
+    return `<i>${e} ${u === 'ft' ? 'ft' : word} × ${q} ${thing}</i>`;
+  }).join('');
+}
+
+/* ============================================================
+   Filtering — pick-lists and a field:value query, one filter state
+   ============================================================ */
+const FIELDS = {format:'format', type:'type', brand:'brand', loc:'location', location:'location',
+                iso:'iso', qty:'qty', exp:'expKey', expired:'expired', stock:'name', name:'name',
+                emulsion:'emulsion', low:'low', cold:'cold', unit:'unit', frame:'frame'};
+
+function parseQuery(q){
+  const tokens = [], free = [];
+  q.replace(/(\w+):("([^"]*)"|\S+)/g, (_, k, v) => { tokens.push([k.toLowerCase(), v.replace(/^"|"$/g,'')]); return ' '; })
+   .split(/\s+/).filter(Boolean).forEach(w => free.push(w));
+  return {tokens, free};
+}
+function matchToken(r, key, val){
+  const f = FIELDS[key]; if(!f) return false;
+  const m = val.match(/^(>=|<=|>|<)?\s*(.+)$/); const op = m[1] || ':', v = m[2];
+  if(f === 'unit'){ const t = v.toLowerCase();
+                    return unitOf(r) === (/^(f|ft|fee|bulk)/.test(t) ? 'ft' : 'exp'); }
+  if(f === 'frame'){ const t = normFrameText(v); const nm = frameName(frameOf(r));
+                     return !!t && !!nm && normFrameText(nm).includes(t); }
+  if(f === 'expired'){ const s = expiry(r); return ['1','yes','true'].includes(v.toLowerCase()) ? (s==='expired'||s==='soon') : s === v.toLowerCase(); }
+  if(f === 'low')    return ['1','yes','true'].includes(v.toLowerCase()) ? isLow(r) : !isLow(r);
+  if(f === 'cold')   return ['1','yes','true'].includes(v.toLowerCase()) ? locOf(r.location).storage !== 'room' : locOf(r.location).storage === 'room';
+  if(f === 'qty' || f === 'iso'){
+    let n = parseFloat(v);
+    if(isNaN(n)){ // iso ranges like 100-400
+      const rng = v.split('-').map(Number);
+      if(rng.length === 2 && rng.every(x => !isNaN(x))) return r.iso >= rng[0] && r.iso <= rng[1];
+      return String(r[f]).toLowerCase().includes(v.toLowerCase());
+    }
+    if(op === '>')  return r[f] >  n;
+    if(op === '<')  return r[f] <  n;
+    if(op === '>=') return r[f] >= n;
+    if(op === '<=') return r[f] <= n;
+    return r[f] === n;
+  }
+  if(f === 'expKey'){
+    if(r.expKey == null) return false;
+    const digits = v.replace(/\D/g,''); if(digits.length < 4) return false;
+    const n = digits.length === 4 ? +digits : +(digits.slice(-4) + String(digits).slice(0,2).padStart(2,'0'));
+    if(op === '>')  return r.expKey >  n; if(op === '<') return r.expKey < n;
+    if(op === '>=') return r.expKey >= n; if(op === '<=') return r.expKey <= n;
+    return String(r.expKey).startsWith(digits.slice(-4));
+  }
+  return String(r[f] || '').toLowerCase().includes(v.toLowerCase());
+}
+
+function filtered(){
+  const {tokens, free} = parseQuery(state.q);
+  return rows.filter(r => {
+    if(state.f.format && r.format !== state.f.format) return false;
+    if(state.f.type   && r.type   !== state.f.type)   return false;
+    if(state.f.brand  && r.brand  !== state.f.brand)  return false;
+    if(state.f.loc    && r.location !== state.f.loc)  return false;
+    if(!tokens.every(([k,v]) => matchToken(r,k,v))) return false;
+    if(free.length){
+      const hay = (r.name+' '+r.brand+' '+r.emulsion+' '+r.type+' '+r.location+' iso'+r.iso).toLowerCase();
+      if(!free.every(w => hay.includes(w.toLowerCase()))) return false;
+    }
+    const ch = state.chip;
+    if(ch === 'fav'     && !isFav(r)) return false;
+    if(ch === 'low'     && !isLow(r)) return false;
+    if(ch === 'expired' && expiry(r) !== 'expired') return false;
+    if(ch === 'soon'    && expiry(r) !== 'soon') return false;
+    if(ch === 'unknown' && expiry(r) !== 'unknown') return false;
+    if(ch === 'none'    && !(r.qty === 0)) return false;
+    if(ch === 'cold'    && locOf(r.location).storage === 'room') return false;
+    if(state.instockOnly && ch !== 'none' && !(r.qty > 0)) return false;
+    return true;
+  });
+}
+function sortRows(rs){
+  const s = state.sort;
+  return rs.slice().sort((a,b) =>
+    s === 'qty'    ? b.qty - a.qty || a.name.localeCompare(b.name) :
+    s === 'expiry' ? (a.expKey ?? 999999) - (b.expKey ?? 999999) || a.name.localeCompare(b.name) :
+    s === 'brand'  ? a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name) :
+                     a.name.localeCompare(b.name));
+}
+
+/* ============================================================
+   Renderers
+   ============================================================ */
+function bar(label, n, max, cls){
+  const w = max ? Math.max(1, Math.round(n / max * 100)) : 0;
+  return `<div class="bar-row"><span class="lbl" title="${esc(label)}">${esc(label)}</span>
+          <span class="track"><span class="fill ${cls||''}" style="width:${w}%"></span></span>
+          <span class="num">${n}</span></div>`;
+}
+function groupBy(rs, keyFn){
+  const m = new Map();
+  rs.forEach(r => { const k = keyFn(r); if(!m.has(k)) m.set(k, []); m.get(k).push(r); });
+  return m;
+}
+
+function renderStatsStrip(){
+  const rolls = rows.reduce((s,r) => s + r.qty, 0);
+  const exposures = rows.reduce((s,r) => s + cansExp(r), 0);
+  const feet = rows.reduce((s,r) => s + bulkFeet(r), 0);
+  const expired = rows.filter(r => expiry(r)==='expired').reduce((s,r)=>s+r.qty,0);
+  const soon = rows.filter(r => expiry(r)==='soon').reduce((s,r)=>s+r.qty,0);
+  const low = new Set(rows.filter(isLow).map(stockKey)).size;
+  $('#stats-strip').innerHTML = `
+    <div class="stat card"><b>${rolls}</b><span>rolls in stock</span></div>
+    <div class="stat card"><b>${exposures.toLocaleString()}</b><span>total exposures</span></div>
+    ${feet ? `<div class="stat card"><b>${feet.toLocaleString()}</b><span>feet of bulk film</span></div>` : ''}
+    <div class="stat card"><b>${locations.length}</b><span>locations</span></div>
+    <div class="stat card ${expired?'alert':''}"><b>${expired}</b><span>expired rolls</span>
+      ${expired?`<a href="#" data-jump="expired">show me</a>`:''}</div>
+    <div class="stat card ${soon?'warnb':''}"><b>${soon}</b><span>expiring within a year</span>
+      ${soon?`<a href="#" data-jump="soon">show me</a>`:''}</div>
+    <div class="stat card ${low?'warnb':''}"><b>${low}</b><span>films running low</span>
+      ${low?`<a href="#" data-jump="low">show me</a>`:''}</div>`;
+  $('#importnote').innerHTML =
+    `Data from <code>${esc(sourceLabel)}</code> — ${RAW.length} lines, ${rolls} rolls, `
+    + `${RAW.filter(r=>!r.expKnown).length} expiry dates unreadable`
+    + `${customFields.length ? `, ${customFields.length} custom field${customFields.length===1?'':'s'}` : ''}`
+    + ` · ${fileHandle ? 'autosaving into the file' : readOnlyLoad ? 'read-only here \u2014 Save downloads a copy' : unsaved ? unsaved + ' unsaved change' + (unsaved===1?'':'s') + ' (this browser only)' : 'kept in this browser'}`
+    + (loadNotes.length ? ` · <span title="${esc(loadNotes.join(' • '))}" style="text-decoration:underline dotted;cursor:help">${loadNotes.length} load note${loadNotes.length===1?'':'s'}</span>` : '');
+  $('#rollcount').textContent = rolls;
+  $('#loccount').textContent = locations.length;
+  $('#nav-stock').textContent = rolls;
+  $('#nav-cat').textContent = catalog().filter(c => c.qty > 0).length + '/' + catalog().length;
+  $('#nav-loc').textContent = locations.length;
+  $$('#chips .chip').forEach(c => {
+    const ch = c.dataset.chip;
+    const n = rows.filter(r => {
+      if(ch==='instock') return r.qty>0;   if(ch==='fav') return isFav(r);   if(ch==='low') return isLow(r);
+      if(ch==='expired') return expiry(r)==='expired'; if(ch==='soon') return expiry(r)==='soon';
+      if(ch==='unknown') return expiry(r)==='unknown'; if(ch==='none') return r.qty===0;
+      if(ch==='cold') return locOf(r.location).storage!=='room';
+      return true;
+    }).length;
+    c.querySelector('.n').textContent = n;
+    c.setAttribute('aria-pressed', String(ch === 'instock' ? (state.instockOnly && state.chip !== 'none')
+                                                           : state.chip === ch));
+  });
+  $$('#stats-strip [data-jump]').forEach(a => a.onclick = e => {
+    e.preventDefault(); setChip(a.dataset.jump); go('stock');
+  });
+}
+
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3l-6.9-6.4C3 12 3.3 8.6 5.7 7c1.9-1.3 4.3-.8 5.6.9.4.5 1 .5 1.4 0 1.3-1.7 3.7-2.2 5.6-.9 2.4 1.6 2.7 5 .6 6.9L12 20.3z"/></svg>';
+function favButton(r){
+  const on = isFav(r);
+  return `<button class="fav" data-act="fav" data-key="${esc(stockKey(r))}" aria-pressed="${on}"
+    title="${on ? 'Remove from favorites' : 'Pin this film to the top of the list'}"
+    aria-label="${on ? 'Remove ' + esc(r.name) + ' from favorites' : 'Pin ' + esc(r.name) + ' to favorites'}">${HEART}</button>`;
+}
+const PRIO = {expired:0, soon:1, unknown:2, ok:3};
+
+function renderStock(){
+  const rs = sortRows(filtered());
+  const zeroHidden = rows.filter(r => r.qty === 0).length;
+  const rollsShown = rs.reduce((s,r)=>s+r.qty,0);
+  const anyFilter = state.q || state.chip || Object.values(state.f).some(Boolean);
+
+  const summary = `<p class="showing">
+      Showing <b>${rs.length}</b> of <b>${rows.length}</b> lines · <b>${rollsShown.toLocaleString()}</b> rolls
+      <button class="btn ghost sm" data-act="${state.instockOnly ? 'showall' : 'onlystock'}">
+        ${state.instockOnly ? 'include ' + zeroHidden + ' with no stock' : 'hide lines with no stock'}</button>
+      ${anyFilter ? '<button class="btn ghost sm" data-act="clearf">clear filters</button>' : ''}
+    </p>`;
+
+  if(!rs.length){
+    $('#stocklist').innerHTML = summary + `<div class="empty">Nothing matches.
+      ${state.instockOnly ? 'Try <button class="btn ghost sm" data-act="showall">including lines with no stock</button> or ' : ''}
+      <button class="btn ghost sm" data-act="clearf">clear the filters</button>.</div>`;
+    return;
+  }
+
+  /* --- pinned favorites: one card per favorited film, wherever its rolls live --- */
+  const favLines = rs.filter(isFav);
+  let pinned = '';
+  if(favLines.length){
+    const byStock = groupBy(favLines, stockKey);
+    const cards = [...byStock.entries()].map(([key, ls]) => {
+      const c = ls[0];
+      const rolls = ls.reduce((s,r)=>s+r.qty,0);
+      const worst = ls.slice().sort((a,b) => PRIO[expiry(a)] - PRIO[expiry(b)])[0];
+      const e = expLabel(worst);
+      const catEntry = catalog().find(x => x.key === key);
+      const spots = [...new Set(ls.filter(r=>r.qty>0).map(r => (clsIcon(locOf(r.location).storage) + ' ' + r.location).trim()))];
+      const movable = ls.find(r => r.qty > 0) || ls[0];
+      return `<div class="pin">
+        ${favButton(c)}
+        <div class="nmbox">
+          <div class="nm">${esc(c.name)}</div>
+          <div class="sub"><i>${esc(c.brand)}</i><i>${esc(c.format)}</i><i>ISO ${esc(c.iso)}</i>${variantBits(catEntry || c, 'exp')}
+            <i>${spots.length ? spots.map(esc).join(' · ') : 'not in stock'}</i>${extraBits(c.extra)}</div>
+        </div>
+        <div class="badges">
+          <span class="b acc">${rolls} roll${rolls===1?'':'s'}</span>
+          ${ls.reduce((s,r)=>s+cansExp(r),0) ? `<span class="b" title="exposures on the canned and ready rolls">${ls.reduce((s,r)=>s+cansExp(r),0).toLocaleString()} exp</span>` : ''}
+          ${ls.reduce((s,r)=>s+bulkFeet(r),0) ? `<span class="b" title="bulk film you cut yourself">${bulkTotal(ls).toLocaleString()} ft bulk</span>` : ''}
+          <span class="b ${e.c}">${esc(e.t)}</span>
+          ${isLow(movable) ? `<span class="b info" title="${filmRolls(movable)} rolls of this film left in total">low</span>` : ''}
+        </div>
+        <div class="acts">
+          <button class="btn sm" data-act="move" data-id="${movable.id}" ${rolls===0?'disabled':''}>Move</button>
+          <button class="btn sm" data-act="addcat" data-key="${esc(key)}">＋ add</button>
+        </div>
+      </div>`;
+    }).join('');
+    pinned = `<section class="group pinned">
+        <div class="grouphead"><h3><span class="heart">&#9829;</span> Favorites</h3>
+        <span class="loc-n">${byStock.size} pinned film${byStock.size===1?'':'s'} · tap the heart again to unpin</span></div>
+        ${cards}</section>`;
+  }
+
+  /* --- the list itself, grouped by where the film is --- */
+  const byLoc = groupBy(rs, r => r.location);
+  const order = [...byLoc.keys()].sort((a,b) => {
+    const rank = s => s==='frozen'?0 : s==='cold'?1 : 2;
+    return rank(locOf(a).storage) - rank(locOf(b).storage) || a.localeCompare(b);
+  });
+  const groups = order.map(locName => {
+    const ls = byLoc.get(locName), loc = locOf(locName);
+    const rolls = ls.reduce((s,r)=>s+r.qty,0);
+    const rowsHtml = ls.map(r => {
+      const e = expLabel(r), zero = r.qty === 0;
+      const mod = r.modIso ? `<i>shoot at ${esc(r.modIso)}</i>` : '';
+      const emu = r.emulsion && r.emulsion.toLowerCase() !== r.name.toLowerCase() ? `<i>emulsion: ${esc(r.emulsion)}</i>` : '';
+      return `<div class="row ${zero?'zero':''}">
+        ${favButton(r)}
+        <div class="qty" aria-label="Quantity of ${esc(r.name)} in ${esc(locName)}">
+          <button data-act="dec" data-id="${r.id}" aria-label="Remove one roll">−</button>
+          <span class="v">${r.qty}</span>
+          <button data-act="inc" data-id="${r.id}" aria-label="Add one roll (duplicate this line)">＋</button>
+        </div>
+        <div class="nmbox">
+          <div class="nm">${esc(r.name)}</div>
+          <div class="sub"><i>${esc(r.brand)}</i><i>${esc(r.type)}</i><i>${esc(r.format)}</i><i>ISO ${esc(r.iso)}</i><i>${lenLabel(r)}</i>${frameChip(r)}${mod}${emu}${extraBits(r.extra)}</div>
+        </div>
+        <div class="badges">
+          <span class="b ${e.c}">${esc(e.t)}</span>
+          <span class="b acc">${clsIcon(loc.storage)} ${esc(locName)}</span>
+          ${r.qty>0 ? (isBulk(r) ? `<span class="b" title="bulk: feet × rolls, not exposures">${bulkFeet(r).toLocaleString()} ft</span>`
+                                 : `<span class="b">${cansExp(r).toLocaleString()} exp</span>`) : ''}
+          ${isLow(r)?`<span class="b info" title="${filmRolls(r)} rolls of this film left in total">low</span>`:''}
+        </div>
+        <div class="acts">
+          <button class="btn sm" data-act="move" data-id="${r.id}" ${r.qty===0?'disabled':''}>Move</button>
+          <button class="btn ghost sm" data-act="del" data-id="${r.id}" title="Delete this line" aria-label="Delete line for ${esc(r.name)}">✕</button>
+        </div>
+      </div>`;
+    }).join('');
+    return `<section class="group">
+      <div class="grouphead">
+        <h3>${clsIcon(loc.storage)} ${esc(locName)}</h3>
+        <span class="loc-n">${rolls} roll${rolls===1?'':'s'} · ${ls.length} line${ls.length===1?'':'s'} · ${esc(loc.storage==='frozen'?'frozen':loc.storage==='cold'?'refrigerated':'room temperature')}</span>
+        <div class="spacer"></div>
+      </div>${rowsHtml}</section>`;
+  }).join('');
+
+  $('#stocklist').innerHTML = summary + pinned + groups;
+}
+
+function renderLocations(){
+  $('#loclist').innerHTML = locations.map(l => {
+    const ls = rows.filter(r => r.location === l.name);
+    const rolls = ls.reduce((s,r)=>s+r.qty,0);
+    const brands = new Set(ls.filter(r=>r.qty>0).map(r=>r.brand)).size;
+    const mini = ['BW','Color Negative','Color Positive','BW Positive'].map(t => {
+      const n = ls.filter(r=>r.type===t).reduce((s,r)=>s+r.qty,0);
+      return n ? `<span class="b">${esc(t.replace('Color','Col.').replace('BW Positive','BW rev.'))} ${n}</span>` : '';
+    }).join('');
+    return `<div class="card loc">
+      <div class="top">
+        <span class="nm">${clsIcon(l.storage)} ${esc(l.name)}</span>
+        <div class="spacer"></div>
+        <button class="btn danger sm" data-act="delloc" data-loc="${esc(l.name)}">Delete</button>
+      </div>
+      <div class="meta">${esc(l.storage==='frozen'?'frozen — long-term storage':l.storage==='cold'?'refrigerated — cool, not frozen':'room temperature')}</div>
+      <div><b style="font-size:1.4rem">${rolls}</b> <span class="meta">rolls across ${brands} brand${brands===1?'':'s'}</span></div>
+      <div class="mini">${mini || '<span class="b">empty</span>'}</div>
+      <button class="btn sm" data-act="moveloc" data-loc="${esc(l.name)}" ${rolls===0?'disabled':''}>Move rolls from here</button>
+    </div>`;
+  }).join('');
+}
+
+function renderCatalog(){
+  const cat = catalog();
+  const q = state.cq.toLowerCase();
+  const list = cat.filter(c => {
+    if(state.catOwned && c.qty === 0) return false;
+    if(state.catNone && c.qty > 0) return false;
+    if(!q) return true;
+    return (c.name+' '+c.brand+' '+c.emulsion+' '+c.type+' '+c.format+' '+
+            Object.values(c.extra||{}).join(' ')).toLowerCase().includes(q);
+  });
+  if(!list.length){ $('#catlist').innerHTML = `<div class="empty">No catalog entries match.</div>`; return; }
+  $('#catlist').innerHTML = list.map(c => `
+    <div class="cat ${c.qty>0?'owned':'not'}">
+      ${favButton(c)}
+      <div class="nmbox">
+        <div class="nm">${esc(c.name)}</div>
+        <div class="sub"><i>${esc(c.brand)}</i><i>${esc(c.type)}</i><i>${esc(c.format)}</i><i>ISO ${esc(c.iso)}</i>${variantBits(c, 'exposures')}
+        ${c.emulsion && c.emulsion.toLowerCase()!==c.name.toLowerCase()?`<i>emulsion: ${esc(c.emulsion)}</i>`:''}${extraBits(c.extra)}</div>
+      </div>
+      <div class="badges">
+        ${c.qty>0
+          ? `<span class="b ok">${c.qty} in hand</span>${c.expo ? `<span class="b" title="exposures available">${c.expo.toLocaleString()} exp</span>` : ''}${c.feet ? `<span class="b" title="bulk film">${c.feet.toLocaleString()} ft bulk</span>` : ''}<span class="b">${[...c.spots].filter(s=>rows.some(r=>r.location===s&&r.qty>0)).map(esc).join(', ')||'—'}</span>`
+          : `<span class="b">not in stock</span>`}
+      </div>
+      <div class="acts">
+        <button class="btn sm" data-act="editcat" data-key="${esc(c.key)}" title="Edit this film's fields"
+                aria-label="Edit ${esc(c.name)}">Edit</button>
+        <button class="btn sm primary" data-act="addcat" data-key="${esc(c.key)}">Add roll</button>
+      </div>
+    </div>`).join('');
+}
+
+function renderStats(){
+  const t = state.statTab, rs = filtered();
+  const all = rows;
+  const tally = (arr, keyFn) => { const m = new Map();
+    arr.forEach(r => { const k = keyFn(r); m.set(k, (m.get(k)||0) + r.qty); }); return m; };
+  const chart = (title, m, cls, limit) => {
+    let e = [...m.entries()].sort((a,b)=>b[1]-a[1]); if(limit) e = e.slice(0,limit);
+    const max = Math.max(1, ...e.map(x=>x[1]));
+    return `<div class="card"><h3>${esc(title)}</h3><div class="bars">${
+      e.map(([k,v]) => bar(k, v, max, cls)).join('') || '<p class="hint">Nothing to show.</p>'}</div></div>`;
+  };
+
+  if(t === 'overview'){
+    $('#statbody').innerHTML = `<div class="grid2">
+      ${chart('Rolls by brand', tally(all, r=>r.brand))}
+      ${chart('Rolls by format', tally(all, r=>r.format), 'alt')}
+      ${chart('Rolls by type', tally(all, r=>r.type), 'alt')}
+      ${chart('Exposures by brand', (()=>{const m=new Map(); all.forEach(r=>m.set(r.brand,(m.get(r.brand)||0)+cansExp(r))); return m;})(), 'ok', 10)}
+      ${chart('Rolls by ISO', tally(all, r=>'ISO '+r.iso), 'ok')}
+      ${chart('Lines by stock (top 10)', tally(all, r=>r.name), 'warn', 10)}
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>Collection shape</h3>
+      <div class="bars">
+        ${bar('Stocks owned', catalog().filter(c=>c.qty>0).length, catalog().length, 'ok')}
+        ${bar('Tracked but not in stock', catalog().filter(c=>c.qty===0).length, catalog().length, 'warn')}
+      </div>
+      <p class="hint" style="margin:10px 0 0">Charts follow the filters on <b>My stock</b> when you get here from a filter; the totals above always cover everything.</p>
+    </div>`;
+  }
+
+  if(t === 'placement'){
+    const perLoc = tally(all, r=>r.location);
+    const brands = [...new Set(all.map(r=>r.brand))].sort();
+    const locs = locations.map(l=>l.name);
+    const grid = brands.map(b => {
+      const cells = locs.map(l => {
+        const n = all.filter(r=>r.brand===b && r.location===l).reduce((s,r)=>s+r.qty,0);
+        return `<td class="${n?'':'zero'}">${n||'·'}</td>`;
+      }).join('');
+      const tot = all.filter(r=>r.brand===b).reduce((s,r)=>s+r.qty,0);
+      return `<tr><td>${esc(b)}</td>${cells}<td><b>${tot}</b></td></tr>`;
+    }).join('');
+    const foot = `<tr><td>Total</td>${locs.map(l=>`<td>${perLoc.get(l)||0}</td>`).join('')}<td>${all.reduce((s,r)=>s+r.qty,0)}</td></tr>`;
+    $('#statbody').innerHTML = `<div class="grid2">${chart('Rolls per location', perLoc)}
+      ${chart('Rolls by storage class', tally(all, r=>({frozen:'❄❄ Frozen',cold:'❄ Refrigerated',room:'Room temperature'})[locOf(r.location).storage]), 'alt')}</div>
+      <div class="card" style="margin-top:14px"><h3>Brand × location</h3>
+        <div class="scroll"><table><thead><tr><th>Brand</th>${locs.map(l=>`<th>${clsIcon(locOf(l).storage)} ${esc(l)}</th>`).join('')}<th>Total</th></tr></thead>
+        <tbody>${grid}</tbody><tfoot>${foot}</tfoot></table></div></div>`;
+  }
+
+  if(t === 'expiry'){
+    const buckets = tally(all, r => ({expired:'Expired',soon:'Expires within a year',ok:'Good for now',unknown:'Date unknown'})[expiry(r)]);
+    const expiredRows = all.filter(r => expiry(r)==='expired' && r.qty>0).sort((a,b)=>(a.expKey??0)-(b.expKey??0));
+    $('#statbody').innerHTML = `<div class="grid2">${chart('Rolls by expiry state', buckets, 'bad')}
+      ${chart('Expired rolls by location', tally(expiredRows, r=>locOf(r.location).storage==='room' ? r.location+' (room — risky)' : r.location+' (cold stored)'), 'warn')}
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Past their date, still in the box</h3>
+      <div class="scroll"><table><thead><tr><th>Film</th><th>Expiry</th><th>Where</th><th>Storage</th><th>Rolls</th><th>Exposures or feet</th></tr></thead><tbody>
+      ${expiredRows.map(r=>{const l=locOf(r.location); return `<tr><td>${esc(r.name)}</td><td>${esc(r.expDisplay || fmtDate(r.expKey))}</td><td>${esc(r.location)}</td>
+        <td>${l.storage==='room'?'<span class="b warn">room</span>':'<span class="b info">'+clsIcon(l.storage)+' cold</span>'}</td>
+        <td>${r.qty}</td><td>${isBulk(r) ? bulkFeet(r).toLocaleString() + ' ft' : cansExp(r).toLocaleString()}</td></tr>`}).join('') || '<tr><td colspan="6">Nothing expired.</td></tr>'}
+      </tbody></table></div>
+      <p class="hint">Refrigeration and freezing slow how film ages — a 1989 Tri-X that lived in a fridge is a different proposition from one that lived in a loft. That's what the storage class is for.</p></div>`;
+  }
+
+  if(t === 'shopping'){
+    const low = all.filter(isLow).sort((a,b)=>a.qty-b.qty);
+    const out = catalog().filter(c => c.qty === 0);
+    $('#statbody').innerHTML = `<div class="grid2">
+      <div class="card"><h3>Running low — ${low.length} line${low.length===1?'':'s'}</h3>
+        <div class="scroll">${low.map(r=>`<div class="bar-row" style="grid-template-columns:1fr auto auto">
+          <span class="lbl">${esc(r.name)} <span style="opacity:.6">· ${esc(r.location)}</span></span>
+          <span class="num">${r.qty}</span><button class="btn sm" data-act="addagain" data-id="${r.id}">+ add</button></div>`).join('') || '<p class="hint">Nothing low.</p>'}</div></div>
+      <div class="card"><h3>Tracked, not in stock — ${out.length}</h3>
+        <div class="scroll">${out.slice(0,40).map(c=>`<div class="bar-row" style="grid-template-columns:1fr auto">
+          <span class="lbl">${esc(c.name)} <span style="opacity:.6">· ${esc(c.format)} · ISO ${esc(c.iso)}</span></span>
+          <button class="btn sm" data-act="addcat" data-key="${esc(c.key)}">add</button></div>`).join('') || '<p class="hint">You own at least one of everything.</p>'}</div></div>
+    </div>`;
+  }
+}
+
+function render(){
+  recount();
+  watchForChanges();
+  renderStatsStrip();
+  renderFrames();
+  if(state.tab === 'stock') renderStock();
+  if(state.tab === 'locations') renderLocations();
+  if(state.tab === 'catalog') renderCatalog();
+  if(state.tab === 'stats') renderStats();
+}
+
+/* ---------- tab switching ---------- */
+const CRUMB = {stock:'My stock', catalog:'Catalog', locations:'Locations', stats:'Stats'};
+function go(tab){
+  state.tab = tab;
+  const c = $('#crumb-here'); if(c) c.textContent = CRUMB[tab] || 'My stock';
+  const home = $('[data-crumb]'); if(home) home.onclick = e => { e.preventDefault(); go('stock'); };
+  $$('#tab-stock,#tab-catalog,#tab-locations,#tab-stats').forEach(b =>
+    b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  $('#view-stock').hidden      = tab !== 'stock';
+  $('#view-catalog').hidden  = tab !== 'catalog';
+  $('#view-locations').hidden  = tab !== 'locations';
+  $('#view-stats').hidden      = tab !== 'stats';
+  render();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+$$('#tab-stock,#tab-catalog,#tab-locations,#tab-stats').forEach(b => b.onclick = () => go(b.dataset.tab));
+
+function setChip(c){ state.chip = state.chip === c ? '' : c;
+  $$('#chips .chip').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.chip === state.chip))); }
+
+/* ============================================================
+   Theme toggle — remembers your choice
+   ============================================================ */
+function setTheme(t){
+  document.documentElement.dataset.theme = t;
+  const dark = t === 'dark';
+  $('#themeicon').textContent = dark ? '☀' : '☾';
+  $('#themelabel').textContent = dark ? 'Light' : 'Dark';
+  $('#theme').setAttribute('aria-pressed', String(dark));
+  try{ localStorage.setItem('fst-theme', t); }catch(e){}
+}
+$('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+(function initTheme(){
+  let saved = null; try{ saved = localStorage.getItem('fst-theme'); }catch(e){}
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  setTheme(saved || (prefersDark ? 'dark' : 'light'));
+})();
+
+/* ============================================================
+   Actions
+   ============================================================ */
+let toastT;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+}
+const rowById = id => rows.find(r => r.id === +id);
+
+function adjust(id, delta){
+  const r = rowById(id); if(!r) return;
+  r.qty = Math.max(0, r.qty + delta);
+  render();
+  toast(delta > 0 ? `+1 ${r.name} → ${r.location}` : `−1 ${r.name} from ${r.location}`);
+}
+function deleteLine(id){
+  const r = rowById(id); if(!r) return;
+  rows = rows.filter(x => x.id !== r.id);
+  render(); toast(`Removed the ${r.name} line in ${r.location}`);
+}
+
+/* --- move stock between locations --- */
+let moveTarget = null;
+function openMove(id){
+  const r = rowById(id); if(!r || r.qty === 0) return;
+  moveTarget = r.id;
+  $('#move-sub').innerHTML = `<b>${esc(r.name)}</b> — currently ${r.qty} roll${r.qty===1?'':'s'} in <b>${esc(r.location)}</b>.`;
+  const q = $('#move-qty'); q.max = r.qty; q.value = Math.min(r.qty, 1);
+  $('#move-to').innerHTML = locations.filter(l => l.name !== r.location)
+    .map(l => `<option value="${esc(l.name)}">${clsIcon(l.storage)} ${esc(l.name)}</option>`).join('');
+  $('#dlg-move').showModal();
+}
+$('#move-go').onclick = () => {
+  const r = rowById(moveTarget); if(!r) return;
+  const n = Math.max(1, Math.min(r.qty, parseInt($('#move-qty').value, 10) || 1));
+  const to = $('#move-to').value;
+  if(!to){ toast('Pick a destination'); return; }
+  const existing = rows.find(x => stockKey(x) === stockKey(r) && x.location === to && (x.expKey ?? -1) === (r.expKey ?? -1));
+  if(existing) existing.qty += n;
+  else rows.push({...r, id: nextId++, qty:n, location: to});
+  r.qty -= n;
+  render(); toast(`${n} roll${n===1?'':'s'} of ${r.name} → ${to}`);
+};
+
+/* --- delete a location, moving its film first --- */
+let delocTarget = null;
+function openDeleteLoc(name){
+  const loc = locOf(name);
+  const ls = rows.filter(r => r.location === name);
+  const rolls = ls.reduce((s,r)=>s+r.qty,0);
+  delocTarget = name;
+  if(rolls === 0){
+    locations = locations.filter(l => l.name !== name);
+    if(state.f.loc === name) state.f.loc = '', syncSelects();
+    render(); toast(`Deleted ${name}`); return;
+  }
+  $('#deloc-title').textContent = `“${name}” still holds film`;
+  $('#deloc-sub').textContent = `Deleting it won't lose the film — choose where it all goes.`;
+  $('#deloc-sum').innerHTML = `<b>${rolls}</b> roll${rolls===1?'':'s'} across <b>${ls.filter(r=>r.qty>0).length}</b> film line${ls.length===1?'':'s'}:<br>` +
+    ls.filter(r=>r.qty>0).map(r => `${esc(r.name)} × ${r.qty}`).join(' · ');
+  const opts = locations.filter(l => l.name !== name);
+  if(!opts.length){ toast('Add another location first so the film has somewhere to go'); return; }
+  $('#deloc-to').innerHTML = opts.map(l => `<option value="${esc(l.name)}">${clsIcon(l.storage)} ${esc(l.name)}</option>`).join('');
+  $('#dlg-deloc').showModal();
+}
+$('#deloc-go').onclick = () => {
+  const to = $('#deloc-to').value, from = delocTarget;
+  const moving = rows.filter(r => r.location === from);
+  const movedRolls = moving.reduce((s,r)=>s+r.qty,0);
+  moving.forEach(r => { r.location = to; });
+  // merge lines that now collide in the destination
+  const seen = new Map();
+  rows.forEach(r => {
+    const k = stockKey(r) + '|' + r.location + '|' + (r.expKey ?? -1) + '|' + (r.expKnown?1:0);
+    if(seen.has(k)){ seen.get(k).qty += r.qty; r._drop = true; } else seen.set(k, r);
+  });
+  rows = rows.filter(r => !r._drop);
+  locations = locations.filter(l => l.name !== from);
+  if(state.f.loc === from){ state.f.loc = ''; syncSelects(); }
+  render(); toast(`${movedRolls} roll${movedRolls===1?'':'s'} moved to ${to}; ${from} deleted`);
+};
+
+/* --- move everything out of a location (keep the location) --- */
+function moveAllFrom(name){
+  const rolls = rows.filter(r => r.location === name && r.qty > 0);
+  if(!rolls.length){ toast('Nothing to move out of ' + name); return; }
+  const opts = locations.filter(l => l.name !== name);
+  if(!opts.length){ toast('Add another location first'); return; }
+  delocTarget = name;
+  $('#deloc-title').textContent = `Move film out of “${name}”`;
+  $('#deloc-sub').textContent = 'Everything here goes to one destination, and the location stays.';
+  $('#deloc-sum').innerHTML = `<b>${rolls.reduce((s,r)=>s+r.qty,0)}</b> rolls — ${rolls.map(r=>esc(r.name)+' × '+r.qty).join(' · ')}`;
+  $('#deloc-to').innerHTML = opts.map(l => `<option value="${esc(l.name)}">${clsIcon(l.storage)} ${esc(l.name)}</option>`).join('');
+  $('#deloc-go').textContent = 'Move everything';
+  $('#dlg-deloc').showModal();
+  $('#dlg-deloc').addEventListener('close', () => { $('#deloc-go').textContent = 'Move and delete'; }, {once:true});
+}
+$('#deloc-go').addEventListener('click', () => {
+  const keepOnly = $('#deloc-title').textContent.startsWith('Move film out');
+  if(keepOnly){
+    const to = $('#deloc-to').value, from = delocTarget;
+    const n = rows.filter(r=>r.location===from).reduce((s,r)=>s+r.qty,0);
+    rows.filter(r=>r.location===from).forEach(r => r.location = to);
+    render(); toast(`${n} rolls moved to ${to}`);
+  }
+}, true);
+
+/* --- add film --- */
+let addFromCat = null;
+function addRollLengths(){
+  const c = catalog().find(x => x.key === $('#add-stock').value);
+  if(!c) return;
+  const unit = $('#add-unit').value === 'ft' ? 'ft' : 'exp';
+  const mine = (c.varList || []).filter(k => unitOf2(k) === unit).map(k => +k.split('|')[1]).sort((a,b) => a-b);
+  const guess = unit === 'ft' ? [100, 400, 36]
+              : /^120/.test(String(c.format)) ? [8, 16]
+              : /^220/.test(String(c.format)) ? [16, 24]
+              : /^(4x5|5x7|8x10|\d+x\d+|sheet)/i.test(String(c.format)) ? [10, 20, 50] : [24, 36];
+  const list = mine.length ? mine : guess;
+  $('#add-expn-label').textContent = unit === 'ft' ? 'Feet on the bulk roll' : 'Exposures per roll';
+  $('#add-expn').placeholder = String(list[0] || (unit === 'ft' ? 100 : 36));
+  $('#add-expn-list').innerHTML = list.map(e => { const q = c.variants.get(unit + '|' + e) || 0;
+    return `<option value="${e}">${e} ${unit === 'ft' ? 'feet' : 'exposures'}`
+         + `${q ? ' — ' + q + (unit === 'ft' ? ' bulk roll' + (q===1?'':'s') + ' in hand' : ' rolls in hand') : ''}</option>`; }).join('');
+  if(mine.length === 1 && !$('#add-expn').value) $('#add-expn').value = String(mine[0]);
+  /* only one length in the file: no decision to make — but never overwrite one already made,
+     whether typed or come-by from the frame-size table above */
+  const roll = unit === 'exp' && isRollFormat(c.format);
+  $('#add-frame-field').hidden = !roll;
+  if(!roll){ $('#add-frame').value = ''; return; }
+  $('#add-frame').innerHTML = '<option value="">no frame size \u2014 I\u2019ll type the number</option>'
+    + frames.map(f => `<option value="${esc(f.id)}">${esc(f.name)} \u2014 ${expForFrame(f.id, c.format)}`
+                 + ` exposures on ${esc(c.format)}</option>`).join('');
+  const preset = frameGuess(c.format, +$('#add-expn').value);
+  if(preset) $('#add-frame').value = preset;   /* the number already says what the frame size was */
+  addFrameHint();
+}
+function addFrameHint(){
+  const c = catalog().find(x => x.key === $('#add-stock').value);
+  if(!c) return;
+  const id = $('#add-frame').value, made = id ? expForFrame(id, c.format) : null;
+  $('#add-frame-hint').textContent = id
+    ? 'Your frame-size table says ' + made + ' exposures on ' + c.format + '. Change the number below if this camera winds differently.'
+    : 'For 120 and 220 the number comes from your frame-size table \u2014 pick a size and it fills itself in.';
+}
+const unitOf2 = k => String(k).split('|')[0];
+function openAdd(key){
+  const cat = catalog();
+  $('#add-stock').innerHTML = cat.map(c =>
+    `<option value="${esc(c.key)}" ${c.key===key?'selected':''}>${esc(c.name)} — ${esc(c.format)}, ISO ${esc(c.iso)}`
+    + `${c.expLengths.length > 1 ? ' · ' + c.expLengths.join('/') + ' exp' : ''}`
+    + `${c.bulkLengths.length ? ' · bulk ' + c.bulkLengths.join('/') + ' ft' : ''}</option>`).join('');
+  $('#add-loc').innerHTML = locations.map(l => `<option value="${esc(l.name)}">${clsIcon(l.storage)} ${esc(l.name)}</option>`).join('');
+  $('#add-qty').value = 1; $('#add-exp').value = ''; $('#add-expn').value = ''; $('#add-unit').value = 'exp';
+  $('#add-frame').value = '';
+  addFromCat = key || null;
+  addRollLengths();
+  $('#dlg-add').showModal();
+}
+$('#add-stock').onchange = addRollLengths;
+$('#add-unit').onchange = addRollLengths;
+$('#add-frame').onchange = () => {
+  const c = catalog().find(x => x.key === $('#add-stock').value);
+  const id = $('#add-frame').value;
+  if(c && id) $('#add-expn').value = String(expForFrame(id, c.format));
+  addFrameHint();
+};
+$('#add-go').onclick = () => {
+  const key = $('#add-stock').value;
+  const c = catalog().find(x => x.key === key) || catalog().find(x => x.name === $('#add-stock').value);
+  if(!c) return;
+  const loc = $('#add-loc').value;
+  const qty = Math.max(1, parseInt($('#add-qty').value, 10) || 1);
+  const digits = ($('#add-exp').value.match(/\d+/g) || []);
+  let expKey = null, expKnown = false;
+  if(digits.length >= 1){
+    const yr = digits.find(d => d.length === 4);
+    if(yr){ const mo = digits.find(d => d.length <= 2 && +d <= 12 && d !== yr) || '12';
+            expKey = +yr * 100 + Math.min(12, +mo); expKnown = true; }
+  }
+  const unit = $('#add-unit').value === 'ft' ? 'ft' : 'exp';
+  const expn = parseInt($('#add-expn').value, 10);
+  if(!expn || expn < 1){ toast(unit === 'ft' ? 'Say how many feet the bulk roll holds'
+                                             : 'Say how many exposures a roll of these has'); $('#add-expn').focus(); return; }
+  const picked = $('#add-frame').value;
+  const frame = unit === 'ft' ? ''
+              : (picked && expn === expForFrame(picked, c.format)) ? picked : frameGuess(c.format, expn);
+  const existing = rows.find(x => stockKey(x) === key && x.location === loc && x.exposures === expn
+                                  && unitOf(x) === unit && (x.expKey ?? -1) === (expKey ?? -1)
+                                  && (frameOf(x) || '') === frame);
+  if(existing) existing.qty += qty;
+  else rows.push({id: nextId++, name:c.name, brand:c.brand, emulsion:c.emulsion, type:c.type, format:c.format,
+                  iso:c.iso, modIso:c.modIso, exposures:expn, unit, frame, qty, location:loc, expKey, expKnown,
+                  expDisplay: expKnown ? fmtDate(expKey) : '', origKey:c.orig, rawIndex:null, extra:{...(c.extra||{})}});
+  render(); toast(`Added ${qty} × ${c.name} to ${loc}`);
+};
+
+/* --- edit film (from the catalog) --- */
+const EDIT_FIELDS = [
+  ['name','Film name','',               'text'],
+  ['brand','Brand','',                  'text'],
+  ['emulsion','Emulsion inside','blank = not known','text'],
+  ['type','Type','start typing…',       'text'],
+  ['format','Format','35mm, 120, 220…','text'],
+  ['iso','Box ISO','400, or 50?',       'text'],
+  ['modIso','Shoot at (modified ISO)','blank = box speed','text'],
+  ['exposures','Exposures per roll (cans and ready rolls)','36 — blank keeps each line as it is','number'],
+];
+let editOrig = null, workPatch = null, workExtra = null, variesExp = null, hasBulk = false;
+const editMembers = () => rows.filter(r => r.origKey === editOrig);
+
+function openEdit(key){
+  const first = rows.find(r => stockKey(r) === key);
+  if(!first){ toast('That film is no longer here'); return; }
+  editOrig = first.origKey;
+  const lengths = [...new Set(editMembers().filter(r => !isBulk(r)).map(r => r.exposures))].sort((a,b) => a-b);
+  variesExp = lengths.length > 1 ? lengths : null;
+  hasBulk = editMembers().some(isBulk);
+  workPatch = {name:first.name, brand:first.brand, emulsion:first.emulsion, type:first.type,
+               format:first.format, iso:first.iso, modIso:first.modIso,
+               exposures: variesExp ? '' : first.exposures};
+  workExtra = {...(first.extra || {})};
+  const ms = editMembers(), rolls = ms.reduce((s,r)=>s+r.qty,0);
+  const spots = [...new Set(ms.map(r => r.location))];
+  $('#edit-title').textContent = 'Edit ' + first.name;
+  $('#edit-sub').innerHTML = `One film, <b>${ms.length}</b> stock row${ms.length===1?'':'s'} — <b>${rolls}</b> roll${rolls===1?'':'s'} in ${spots.map(esc).join(', ')||'nowhere'}`;
+  $('#edit-new-name').value = ''; $('#edit-new-val').value = '';
+  renderEditFields(); renderEditExtra(); renderEditFrame();
+  $('#dlg-edit').showModal();
+  $('#ef-name').select();
+}
+
+function renderEditFields(){
+  const uniq = k => [...new Set(rows.map(r => String(r[k] ?? '')).filter(Boolean))].sort();
+  const ph = k => k !== 'exposures' ? (EDIT_FIELDS.find(f => f[0] === k) || ['','',''])[2]
+    : hasBulk ? 'bulk lines keep their feet'
+    : variesExp ? `varies: ${variesExp.join(', ')} — set one number to change them all`
+    : (EDIT_FIELDS.find(f => f[0] === k) || ['','',''])[2];
+  $('#edit-fields').innerHTML = `<div class="fgrid">${EDIT_FIELDS.map(([k,label,,type]) => `
+      <div class="field">
+        <label for="ef-${k}">${esc(label)}</label>
+        <input id="ef-${k}" type="${type}" ${type==='number'?'min="1" step="1"':''}
+               placeholder="${esc(ph(k))}" value="${esc(workPatch[k] ?? '')}" autocomplete="off">
+      </div>`).join('')}</div>
+    <datalist id="cf-types">${uniq('type').map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+    <datalist id="cf-formats">${uniq('format').map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+  $('#ef-type').setAttribute('list','cf-types');
+  $('#ef-format').setAttribute('list','cf-formats');
+}
+
+let editFrameTouched = false;
+function renderEditFrame(){
+  const ms = editMembers().filter(r => !isBulk(r) && isRollFormat(r.format));
+  editFrameTouched = false;
+  $('#edit-frame-field').hidden = !ms.length;
+  if(!ms.length) return;
+  const fmt = ms[0].format;
+  const picked = [...new Set(ms.map(r => frameOf(r)))];
+  $('#edit-frame').innerHTML = '<option value="">no frame size recorded</option>'
+    + frames.map(f => `<option value="${esc(f.id)}">${esc(f.name)} \u2014 ${expForFrame(f.id, fmt)} exposures on ${esc(fmt)}</option>`).join('');
+  $('#edit-frame').value = picked.length === 1 ? picked[0] : '';
+}
+function renderEditExtra(){
+  const keys = Object.keys(workExtra);
+  $('#edit-cf-n').textContent = keys.length ? keys.length + ' added by you' : '';
+  $('#edit-extra').innerHTML = keys.length
+    ? keys.map(f => `<div class="cf-row">
+         <span class="cf-name">${esc(f)}</span>
+         <input type="text" value="${esc(workExtra[f])}" data-cf="${esc(f)}" placeholder="(empty)" autocomplete="off"
+                aria-label="${esc(f)} value">
+         <button type="button" class="btn ghost sm danger" data-act="cfdel" data-cf="${esc(f)}"
+                 title="Remove ${esc(f)} from this film" aria-label="Remove field ${esc(f)}">✕</button>
+       </div>`).join('')
+    : `<p class="cf-empty">None yet — this film only has the built-in fields above.</p>`;
+  $('#cf-names').innerHTML = [...new Set(customFields)].map(f => `<option value="${esc(f)}">`).join('');
+}
+
+$('#edit-frame').onchange = () => {
+  editFrameTouched = true;
+  const id = $('#edit-frame').value, fmt = String(workPatch.format || '');
+  const made = id && isRollFormat(fmt) ? expForFrame(id, fmt) : null;
+  if(made){ $('#ef-exposures').value = String(made); workPatch.exposures = made; }
+  toast(made ? 'Exposures set to ' + made + ' \u2014 ' + $('#edit-frame').selectedOptions[0].textContent.split(' \u2014 ')[0]
+             : 'Choose it when saving');
+};
+$('#edit-fields').addEventListener('input', e => {
+  const id = e.target.id || '';
+  if(id.startsWith('ef-')){ const k = id.slice(3); if(k in workPatch) workPatch[k] = e.target.value; }
+});
+$('#edit-extra').addEventListener('input', e => {
+  const f = e.target.dataset && e.target.dataset.cf;
+  if(f) workExtra[f] = e.target.value;
+});
+
+$('#edit-add-field').onclick = () => {
+  const nm = $('#edit-new-name').value.trim();
+  const val = $('#edit-new-val').value.trim();
+  if(!nm){ toast('Give the field a name first'); $('#edit-new-name').focus(); return; }
+  if(BUILTIN.includes(nm.toLowerCase())){ toast('“' + nm + '” is already a built-in field'); return; }
+  const dupe = Object.keys(workExtra).find(k => k.toLowerCase() === nm.toLowerCase());
+  workExtra[dupe || nm] = val;
+  if(!customFields.some(f => f.toLowerCase() === nm.toLowerCase())) customFields.push(nm);
+  $('#edit-new-name').value = ''; $('#edit-new-val').value = '';
+  renderEditExtra();
+  const inp = $('#edit-extra').querySelector(`input[data-cf="${(dupe||nm).replace(/"/g,'&quot;')}"]`);
+  if(inp) inp.focus();
+  toast((dupe ? 'Updated ' + dupe : 'Added ' + nm) + ' — take it off the film with ✕');
+};
+
+$('#edit-cancel').onclick = () => { editOrig = null; $('#dlg-edit').close(); };
+
+$('#edit-go').onclick = () => {
+  if(!editOrig) return;
+  const name = String(workPatch.name ?? '').trim();
+  const expRaw = String(workPatch.exposures ?? '').trim();
+  const exp  = expRaw === '' ? null : parseInt(expRaw, 10);
+  if(!name){ toast('A film needs a name'); $('#ef-name').focus(); return; }
+  if(exp !== null && (!exp || exp < 1)){ toast('Exposures per roll has to be a whole number'); $('#ef-exposures').focus(); return; }
+  const isoRaw = String(workPatch.iso ?? '').trim();
+  const patch = {name,
+                 brand:    String(workPatch.brand    ?? '').trim(),
+                 emulsion: String(workPatch.emulsion ?? '').trim(),
+                 type:     String(workPatch.type     ?? '').trim(),
+                 format:   String(workPatch.format   ?? '').trim(),
+                 iso:      /^\d+(\.\d+)?$/.test(isoRaw) ? +isoRaw : isoRaw,
+                 modIso:   String(workPatch.modIso   ?? '').trim()};
+  if(exp !== null) patch.exposures = exp;   /* blank leaves every line's own roll length alone */
+  const ms = editMembers();
+  const oldKey = stockKey(ms[0]);
+  const cleanExtra = {};
+  Object.keys(workExtra).forEach(f => { const v = String(workExtra[f] ?? '').trim(); if(v) cleanExtra[f] = v; });
+  ms.forEach(r => { const p = (exp !== null && isBulk(r)) ? {...patch} : patch;
+                    if(exp !== null && isBulk(r)) delete p.exposures;   /* feet are not exposures */
+                    Object.assign(r, p); r.extra = {...cleanExtra}; });
+  if(editFrameTouched){
+    const id = $('#edit-frame').value;
+    ms.forEach(r => { if(!isBulk(r) && isRollFormat(r.format)) r.frame = id; });
+  }
+  if(favs.has(oldKey)){ favs.delete(oldKey); favs.add(stockKey(ms[0]));
+    try{ localStorage.setItem('fst-favs', JSON.stringify([...favs])); }catch(e){} }
+  customFields = customFields.filter(f => rows.some(r => String((r.extra||{})[f] ?? '').trim() !== ''));
+  persistEdits(); syncSelects(); render();
+  const dropped = Object.keys(workExtra).length - Object.keys(cleanExtra).length;
+  toast(`Saved ${name} — ${ms.length} row${ms.length===1?'':'s'} updated` +
+        (dropped ? ` · ${dropped} field${dropped===1?'':'s'} cleared` : ''));
+  editOrig = null;
+  $('#dlg-edit').close();
+};
+
+/* --- the frame-size table --- */
+function renderFrames(){
+  const used = id => rows.filter(r => frameOf(r) === id).length;
+  $('#frame-n').textContent = frames.length + (frames.length === 1 ? ' size' : ' sizes');
+  $('#framelist').innerHTML = `<div class="frame-head"><span>Frame size</span><span>On 120</span>
+      <span>On 220 \u2014 always double</span><span></span></div>`
+    + frames.map(f => {
+        const u = used(f.id);
+        return `<div class="frame-row">
+          <input type="text" value="${esc(f.name)}" data-frame="${esc(f.id)}" data-fk="name" aria-label="Frame size">
+          <input type="number" min="1" step="1" value="${expOn120(f)}" data-frame="${esc(f.id)}" data-fk="exp120"
+                 aria-label="Exposures on a 120 roll of ${esc(f.name)}">
+          <span class="frame-calc">${expOn120(f) * 2} exposures</span>
+          <span class="frame-use">${u ? u + ' line' + (u === 1 ? '' : 's') + ' counted with it' : 'not used yet'}</span>
+          <button type="button" class="btn ghost sm danger" data-act="delframe" data-frame="${esc(f.id)}"
+                  title="Remove ${esc(f.name)}" aria-label="Remove frame size ${esc(f.name)}">\u2715</button>
+        </div>`; }).join('');
+}
+function addFrameSize(){
+  const name = $('#newframe').value.trim();
+  const exp = parseInt($('#newframe-exp').value, 10);
+  if(!name){ toast('Name the frame size, e.g. 6\u00d77'); $('#newframe').focus(); return; }
+  if(!exp || exp < 1){ toast('Say how many exposures a 120 roll of it holds'); $('#newframe-exp').focus(); return; }
+  const dupe = frameNamed(name);
+  if(dupe){ toast('\u201c' + dupe.name + '\u201d is already in the table at ' + expOn120(dupe) + ' on a 120'); return; }
+  frames.push({id: 'F' + (nextFrame++), name, exp120: exp});
+  $('#newframe').value = '';
+  saveFrames(); render(); toast('Added ' + name + ' \u2014 ' + exp + ' exposures on 120, ' + exp * 2 + ' on 220');
+}
+function delFrame(id){
+  const f = frames.find(x => x.id === id); if(!f) return;
+  const using = rows.filter(r => r.frame === id);
+  frames = frames.filter(x => x.id !== id);
+  using.forEach(r => { r.frame = ''; });           /* the number stays; only the label goes */
+  saveFrames(); render();
+  toast('Removed ' + f.name + (using.length ? ' \u2014 ' + using.length + ' line' + (using.length === 1 ? '' : 's')
+        + ' kept the exposures they were counted with' : ''));
+}
+$('#addframe').onclick = addFrameSize;
+$('#newframe').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addFrameSize(); } });
+$('#framelist').addEventListener('input', e => {
+  const id = e.target.dataset && e.target.dataset.frame, k = e.target.dataset && e.target.dataset.fk;
+  if(!id || !k) return;
+  const f = frames.find(x => x.id === id); if(!f) return;
+  if(k === 'name'){
+    const v = e.target.value.trim();
+    if(!v) return;
+    const dupe = frames.find(o => o !== f && normFrameText(o.name) === normFrameText(v));
+    if(dupe){ e.target.value = f.name; toast('\u201c' + dupe.name + '\u201d is already in the table'); return; }
+    f.name = e.target.value;
+  } else {
+    const n = parseInt(e.target.value, 10);
+    if(!n || n < 1) return;
+    f.exp120 = n;
+  }
+  saveFrames();
+});
+$('#framelist').addEventListener('change', () => { render(); });
+
+/* --- add location --- */
+function addLocation(){
+  const name = $('#newloc').value.trim();
+  if(!name){ toast('Give the location a name'); return; }
+  if(locations.some(l => l.name.toLowerCase() === name.toLowerCase())){ toast('That location already exists'); return; }
+  locations.push({name, storage: $('#newloc-class').value});
+  $('#newloc').value = '';
+  render(); syncSelects(); toast(`Added location “${name}”`);
+}
+
+/* ============================================================
+   Wiring
+   ============================================================ */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if(!b) return;
+  const {act, id, loc, key, cf} = b.dataset;
+  if(act === 'delframe') delFrame(b.dataset.frame);
+  if(act === 'inc') adjust(id, +1);
+  if(act === 'dec') adjust(id, -1);
+  if(act === 'del') deleteLine(id);
+  if(act === 'move') openMove(id);
+  if(act === 'delloc') openDeleteLoc(loc);
+  if(act === 'moveloc') moveAllFrom(loc);
+  if(act === 'addcat') openAdd(key);
+  if(act === 'addagain'){ const r = rowById(id); if(r) { r.qty++; render(); toast(`+1 ${r.name}`); } }
+  if(act === 'fav') toggleFav(key);
+  if(act === 'editcat') openEdit(key);
+  if(act === 'cfdel' && editOrig && cf in workExtra){
+    delete workExtra[cf]; renderEditExtra();
+    toast(`Removed “${cf}” — it leaves the film when you save`);
+  }
+  if(act === 'showall'){ state.instockOnly = false; render(); }
+  if(act === 'onlystock'){ state.instockOnly = true; render(); }
+  if(act === 'clearf'){
+    state.chip = ''; state.q = ''; state.f = {format:'', type:'', brand:'', loc:''};
+    $('#q').value = ''; syncSelects(); render();
+  }
+});
+$('#addfilm').onclick  = () => openAdd();
+$('#addloc').onclick   = addLocation;
+$('#newloc').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addLocation(); } });
+$('#reset').onclick    = async () => {
+  try{ localStorage.removeItem('fst-state'); localStorage.removeItem('fst-locs'); localStorage.removeItem('fst-frames'); }catch(e){}
+  resetFrames();
+  if(fileHandle){                                  /* an attached file wins: re-read it from disk */
+    try{
+      const p = adoptCSV(await (await fileHandle.getFile()).text(), fileHandle.name, null);
+      toast('Re-read ' + fileHandle.name + ' from disk \u2014 ' + p.lines.length + ' lines, local changes undone');
+      return;
+    }catch(e){ toast('Could not re-read ' + fileHandle.name + ' \u2014 falling back to the copy in this page'); }
+  }
+  RAW = BAKED.map(r => ({...r, extra: {...(r.extra || {})}}));
+  RAW_LOC = BAKED_LOC.map(l => ({...l}));
+  sourceLabel = 'exampleFilmStock.csv'; loadNotes = []; loadedText = null; readOnlyLoad = false; downloadedAt = '';
+  nextId = 1; clearEdits(); reset(); syncSelects(); fingerprint = null; updateFileUI(); render();
+  toast('Reset to the exampleFilmStock.csv copy baked into this page \u2014 edits, moves, custom fields and added locations undone');
+};
+$('#loadcsv').onclick = () => loadCSV();
+$('#savecsv').onclick = () => saveCSV();
+$('#csvfile').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0]; if(!f) return;
+  try{
+    readOnlyLoad = true; downloadedAt = '';
+    const parsed = adoptCSV(await f.text(), f.name, null);
+    updateFileUI();
+    toast('Loaded ' + f.name + ' — ' + parsed.lines.length + ' lines, '
+          + parsed.lines.reduce((s,r) => s + r.qty, 0) + ' rolls · this browser cannot write back into a picked file, use Save to CSV');
+  }catch(err){ toast('Could not read that file: ' + err.message); }
+  e.target.value = '';
+});
+$('#clearfav').onclick = () => { favs.clear(); try{ localStorage.setItem('fst-favs','[]'); }catch(e){} render(); toast('Favorites cleared'); };
+$('#q').addEventListener('input', e => { state.q = e.target.value; render(); });
+$('#sortby').addEventListener('change', e => { state.sort = e.target.value; render(); });
+$$('#chips .chip').forEach(c => c.onclick = () => {
+  if(c.dataset.chip === 'instock') state.instockOnly = !state.instockOnly;
+  else setChip(c.dataset.chip);
+  render();
+});
+$('#cq').addEventListener('input', e => { state.cq = e.target.value; renderCatalog(); });
+$('#cat-owned-filter').onclick = e => { state.catOwned = !state.catOwned; state.catNone = false;
+  e.currentTarget.setAttribute('aria-pressed', String(state.catOwned));
+  $('#cat-none-filter').setAttribute('aria-pressed','false'); renderCatalog(); };
+$('#cat-none-filter').onclick = e => { state.catNone = !state.catNone; state.catOwned = false;
+  e.currentTarget.setAttribute('aria-pressed', String(state.catNone));
+  $('#cat-owned-filter').setAttribute('aria-pressed','false'); renderCatalog(); };
+$$('#stat-tabs .chip').forEach(c => c.onclick = () => {
+  state.statTab = c.dataset.stat;
+  $$('#stat-tabs .chip').forEach(x => x.setAttribute('aria-pressed', String(x === c)));
+  renderStats();
+});
+document.addEventListener('keydown', e => {
+  if(e.key === '/' && document.activeElement.tagName !== 'INPUT'){ e.preventDefault(); $('#q').focus(); }
+  if(e.key === 'Escape') $$('dialog[open]').forEach(d => d.close());
+});
+
+/* filter selects, rebuilt whenever locations change */
+function syncSelects(){
+  const uniq = f => [...new Set(rows.map(r => r[f]))].sort();
+  const fill = (sel, vals, cur) => {
+    const keep = cur !== undefined ? cur : sel.value;
+    sel.innerHTML = sel.options[0].outerHTML + vals.map(v => `<option${v===keep?' selected':''}>${esc(v)}</option>`).join('');
+  };
+  fill($('#f-format'), uniq('format'), state.f.format);
+  fill($('#f-type'),   uniq('type'),   state.f.type);
+  fill($('#f-brand'),  uniq('brand'),  state.f.brand);
+  fill($('#f-loc'),    locations.map(l => l.name), state.f.loc);
+}
+$('#f-format').addEventListener('change', e => { state.f.format = e.target.value; render(); });
+$('#f-type').addEventListener('change',   e => { state.f.type   = e.target.value; render(); });
+$('#f-brand').addEventListener('change',  e => { state.f.brand  = e.target.value; render(); });
+$('#f-loc').addEventListener('change',    e => { state.f.loc    = e.target.value; render(); });
+
+syncSelects();
+/* One seam for a browser console: fst.rows(), fst.frames(), fst.csvText(), fst.frameOf(row).
+   Everything else in here is top-level let/const, which a console sandbox cannot see. */
+window.fst = {rows: () => rows, locations: () => locations, catalog: () => catalog(),
+              frames: framesJSON, addFrameSize, delFrame, frameOf, frameName, frameGuess, frameNamed,
+              expForFrame, csvText: () => csvText(), adoptCSV, openAdd, openEdit, render,
+              state: () => state, warnings: () => loadNotes};
+
+(async () => {                 /* a file handle survives a reload in Chrome/Edge; its permission does not */
+  try{
+    if(window.showOpenFilePicker){
+      const hh = await IDB.get('csvHandle');
+      if(hh){ rememberedHandle = hh;
+              if(await hh.queryPermission({mode:'readwrite'}) === 'granted') fileHandle = hh; }
+    }
+  }catch(e){}
+  loadFrames();
+  restoreState();
+  updateFileUI();
+  render();
+})();
+</script>
+</body>
+</html>

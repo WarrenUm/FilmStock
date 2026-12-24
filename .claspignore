@@ -1,0 +1,10 @@
+# Files that stay on disk and do not go into the Apps Script project.
+README.md
+*.md
+exampleFilmStock.csv
+test-*.js
+.build/**
+.sandbox/**
+
+# folder notes for whoever edits this next
+.agent/**
