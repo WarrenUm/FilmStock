@@ -83,7 +83,7 @@ const ContentService = {MimeType: {JSON: 'json'},
 const src = fs.readFileSync('Code.gs', 'utf8');
 const api = new Function('SpreadsheetApp', 'DriveApp', 'LockService', 'Logger', 'HtmlService',
   'ContentService', 'Browser', src + '; return {buildImport, reportRows, readModel_, writeModel_, setup, ' +
-  'importCsvText, importFromDrive, importFromA1, refreshSummary, applyOp, inventory, doGet, doPost, LOW_AT};'
+  'importCsvText, importFromDrive, importFromA1, refreshSummary, applyOp, inventory, sheetGet, sheetWrite, doGet, doPost, LOW_AT};'
 )(SpreadsheetApp, DriveApp, LockService, Logger, HtmlService, ContentService, {});
 
 const res = [];
@@ -469,6 +469,43 @@ ok('a model too big for the tab grows it to exactly header + data + spare rows',
   api.writeModel_(api.readModel_());
   return grown === 1200 + 101 && SS.getSheetByName('Holdings').getMaxRows() === grown;
 })());
+
+/* ---------- 7. the page's other door: google.script.run, which calls a function, not a URL ----------
+   The page maps holding lines out of inventory() with its own sheetRows(); running that real function
+   against this real output is what notices when one half renames a field the other half reads. */
+const pageSrc = fs.readFileSync('prototype.html', 'utf8');
+const found = /function sheetRows\(inv\)\{[\s\S]*?\n\}/.exec(pageSrc);
+const sheetRowsOf = found ? new Function('return ' + found[0])() : null;
+const fromPage = JSON.stringify({csv: csv, locations: [], label: 'the Film Stock page'});
+const saved = (() => { try{ return JSON.parse(api.sheetWrite(fromPage)); }
+                       catch(e){ return {threw: String(e && e.message || e)}; } })();
+
+ok('sheetGet hands the page one string holding the whole collection', (() => {
+  const back = JSON.parse(api.sheetGet());
+  return typeof back.at === 'string' && Array.isArray(back.inventory.films) &&
+         Array.isArray(back.inventory.holdings) && Array.isArray(back.inventory.locations);
+})(), api.sheetGet().slice(0, 46));
+ok('the page reads what the sheet hands it, line for line and roll for roll', (() => {
+  if(!sheetRowsOf) return false;
+  const inv = JSON.parse(api.sheetGet()).inventory;
+  const rows = sheetRowsOf(inv);
+  return rows.length === inv.holdings.length &&
+         rows.reduce((s, r) => s + r.qty, 0) === inv.holdings.reduce((s, h) => s + h.qty, 0) &&
+         rows.every(r => r.name && r.location && Number.isFinite(r.qty) && typeof r.extra === 'object') &&
+         rows.some(r => r.frame) && rows.some(r => r.expDisplay);
+})(), sheetRowsOf ? sheetRowsOf(JSON.parse(api.sheetGet()).inventory).length : 'no sheetRows in the page');
+ok('a save from the page is the CSV it would have written to a file, taken by the importer',
+   saved.ok === true && saved.holdings === want.holdings &&
+   api.inventory().holdings.length === want.holdings && api.inventory().films.length === want.films.size, saved);
+ok('a storage class set in the page reaches the sheet', (() => {
+  api.sheetWrite(JSON.stringify({csv: csv, locations: [{name: 'Shelf', storage: 'frozen'}]}));
+  const loc = api.inventory().locations.find(l => l.name === 'Shelf');
+  return loc && loc.storage === 'frozen';
+})(), api.inventory().locations);
+let refused = '';
+try{ api.sheetWrite(JSON.stringify({csv: '   '})); }catch(e){ refused = String(e && e.message || e); }
+ok('a save with nothing in it says so instead of emptying the tabs',
+   /Nothing to save/.test(refused) && api.inventory().holdings.length === want.holdings, refused);
 
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);

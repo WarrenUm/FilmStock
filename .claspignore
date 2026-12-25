@@ -8,3 +8,7 @@ test-*.js
 
 # folder notes for whoever edits this next
 .agent/**
+
+# scratch, gone as soon as the job it was made for is done
+.scratch-*
+*.bak

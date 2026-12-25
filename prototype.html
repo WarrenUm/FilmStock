@@ -861,7 +861,7 @@ function rowsToCSV(rs, fields, favSet){
 const csvText = () => rowsToCSV(rows, customFields, favs);
 
 /* ============================================================
-   Persistence — localStorage always, the CSV file when allowed
+   Persistence — localStorage always, the CSV file when allowed, the spreadsheet when served
    ============================================================ */
 let sourceLabel = 'exampleFilmStock.csv', fileHandle = null, rememberedHandle = null;
 let savedAt = '', loadNotes = [], fingerprint = null, saveTimer = null;
@@ -952,13 +952,86 @@ function restoreState(){
   return true;
 }
 
+/* When Apps Script serves this page, the spreadsheet is the file. sheetGet hands over everything
+   and sheetWrite takes back the CSV that would otherwise have gone to disk, so what crosses between
+   the two halves is a CSV file — the one shape they were already built to agree on, not a second
+   model to keep in step. localStorage still paints first so the page is never blank while the
+   sheet is thinking; the sheet's answer replaces it a moment later. */
+let SHEET = {on: false, busy: false, at: '', read: '', err: ''}, sheetTimer = null;
+const sheetRun = () => (window.google && window.google.script && window.google.script.run) || null;
+
+/** One holding line, from how the sheet keeps it to how rowsToCSV already writes it. */
+function sheetRows(inv){
+  const films = {}; (inv.films || []).forEach(f => { films[f.id] = f; });
+  return (inv.holdings || []).map(h => {
+    const f = films[h.stockId] || {};
+    return {name: f.name || h.name || '', brand: f.brand || '', emulsion: f.emulsion || '',
+            type: f.type || 'unknown', format: f.format || '', frame: h.frame || '',
+            location: h.location || 'Unassigned', exposures: h.length || 0,
+            unit: h.unit === 'ft' ? 'ft' : 'exp', iso: f.iso, modIso: f.modIso || '',
+            qty: h.qty || 0, expKey: h.expKey || null, expKnown: h.expKnown !== false,
+            expDisplay: h.expWritten || '', extra: {...(f.fields || {})}};
+  });
+}
+
+function sheetFailed(what, err){
+  SHEET.busy = false;
+  SHEET.err = 'could not ' + what + ' FilmStocks: ' + String(err && err.message || err);
+  toast(SHEET.err);
+  updateFileUI();
+}
+
+/** Read the whole collection in and adopt it, exactly as if a file had just been opened. */
+function sheetLoad(){
+  const run = sheetRun();
+  if(!run) return;
+  SHEET.on = true;
+  run.withSuccessHandler(txt => {
+    try{
+      const inv = JSON.parse(txt).inventory;
+      const rows = sheetRows(inv);
+      const pinned = new Set();
+      (inv.films || []).forEach(f => {
+        if(!f.favorite) return;
+        const hit = rows.find(r => r.name === f.name && r.format === f.format && String(r.iso) === String(f.iso));
+        if(hit) pinned.add(stockKey(hit));          /* the page's own key, so the two can never drift */
+      });
+      adoptCSV(rowsToCSV(rows, inv.custom || [], pinned), 'FilmStocks',
+               inv.locations, inv.frames, true);
+      SHEET.read = nowTime(); SHEET.err = '';
+      updateFileUI();
+    }catch(e){ sheetFailed('read from', e); }
+  }).withFailureHandler(err => sheetFailed('read from', err)).sheetGet();
+}
+
+/** Write the whole CSV back. The importer is what makes saving the same file twice uneventful. */
+function sheetPush(){
+  if(!SHEET.on || SHEET.busy) return;
+  SHEET.busy = true; updateFileUI();
+  const csv = csvText();
+  const payload = JSON.stringify({csv: csv, locations: rosterJSON(), label: 'the Film Stock page'});
+  sheetRun().withSuccessHandler(txt => {
+    SHEET.busy = false;
+    try{
+      const rep = JSON.parse(txt);
+      setBaseline(csv); SHEET.at = nowTime(); SHEET.err = '';
+      toast(rep.holdings + ' holdings saved to FilmStocks');
+    }catch(e){ sheetFailed('save to', e); }
+    updateFileUI();
+  }).withFailureHandler(err => sheetFailed('save to', err)).sheetWrite(payload);
+}
+
 function watchForChanges(){
   const now = csvText() + '\u0000' + JSON.stringify(rosterJSON()) + '\u0000'
             + JSON.stringify(framesJSON()) + '\u0000' + [...favs].sort().join(';');
   if(fingerprint === null){ fingerprint = now; return; }
   if(now === fingerprint) return;
   fingerprint = now; saveFrames(); persistState(); updateFileUI();
-  if(fileHandle){
+  if(SHEET.on){
+    /* the spreadsheet is the file now, so the debounce writes there rather than into a copy */
+    clearTimeout(sheetTimer);
+    sheetTimer = setTimeout(sheetPush, 700);
+  } else if(fileHandle){
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => writeFile(fileHandle, csvText())
       .then(() => { savedAt = nowTime(); updateFileUI(); toast('Saved into ' + fileHandle.name); })
@@ -972,7 +1045,11 @@ function updateFileUI(){
   if(badge){ badge.dataset.n = String(gone); badge.textContent = gone > 0 ? String(gone) : ''; }
   if(st){
     let txt;
-    if(fileHandle)        txt = sourceLabel + ' · autosaving' + (savedAt ? ' · last saved ' + savedAt : '')
+    if(SHEET.on)          txt = sourceLabel + (SHEET.busy ? ' \u00b7 saving' : ' \u00b7 the spreadsheet is the file')
+                            + (SHEET.at ? ' \u00b7 last saved ' + SHEET.at : SHEET.read ? ' \u00b7 read ' + SHEET.read : '')
+                            + (gone ? ' \u00b7 ' + changes + ' not sent yet' : '')
+                            + (SHEET.err ? ' \u00b7 ' + SHEET.err : '');
+    else if(fileHandle)   txt = sourceLabel + ' · autosaving' + (savedAt ? ' · last saved ' + savedAt : '')
                             + (gone ? ' · ' + changes + ' still to write' : '');
     else if(readOnlyLoad) txt = 'showing ' + sourceLabel + ' · read-only in this browser · ' + changes + ', Save downloads a copy';
     else if(downloadedAt) txt = 'downloaded ' + sourceLabel + ' at ' + downloadedAt + ' · ' + changes
@@ -1260,7 +1337,7 @@ function renderStatsStrip(){
     `Data from <code>${esc(sourceLabel)}</code> — ${RAW.length} lines, ${rolls} rolls, `
     + `${RAW.filter(r=>!r.expKnown).length} expiry dates unreadable`
     + `${customFields.length ? `, ${customFields.length} custom field${customFields.length===1?'':'s'}` : ''}`
-    + ` · ${fileHandle ? 'autosaving into the file' : readOnlyLoad ? 'read-only here \u2014 Save downloads a copy' : gone ? gone + ' change' + (gone===1?'':'s') + ' not in ' + sourceLabel : 'kept in this browser'}`
+    + ` · ${SHEET.on ? 'autosaving into the spreadsheet' : fileHandle ? 'autosaving into the file' : readOnlyLoad ? 'read-only here \u2014 Save downloads a copy' : gone ? gone + ' change' + (gone===1?'':'s') + ' not in ' + sourceLabel : 'kept in this browser'}`
     + (loadNotes.length ? ` · <span title="${esc(loadNotes.join(' • '))}" style="text-decoration:underline dotted;cursor:help">${loadNotes.length} load note${loadNotes.length===1?'':'s'}</span>` : '');
   $('#rollcount').textContent = rolls;
   $('#loccount').textContent = locations.length;
@@ -2142,7 +2219,8 @@ syncSelects();
 window.fst = {rows: () => rows, locations: () => locations, catalog: () => catalog(),
               frames: framesJSON, addFrameSize, delFrame, frameOf, frameName, frameGuess, frameNamed,
               expForFrame, csvText: () => csvText(), adoptCSV, openAdd, openEdit, render,
-              state: () => state, warnings: () => loadNotes};
+              state: () => state, warnings: () => loadNotes,
+              sheet: () => SHEET, sheetLoad, sheetSave: sheetPush};
 
 (async () => {                 /* a file handle survives a reload in Chrome/Edge; its permission does not */
   try{
@@ -2156,6 +2234,7 @@ window.fst = {rows: () => rows, locations: () => locations, catalog: () => catal
   restoreState();
   updateFileUI();
   render();
+  sheetLoad();          /* paint from the cache above, then let the sheet say what is actually true */
 })();
 </script>
 </body>

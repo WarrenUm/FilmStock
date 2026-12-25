@@ -524,7 +524,7 @@ function refreshSummary(){
 const LOW_AT = 3;      /* running low = fewer than 3 rolls of a film, counted everywhere it lives */
 
 /* ============================================================
-   5. The HTTP seam — the web UI's only way in and out
+   5. The seam — the web UI's only way in and out, over HTTP or over google.script.run
    ============================================================ */
 
 /** GET ?action=inventory \u2192 everything the page needs to draw itself. */
@@ -568,6 +568,43 @@ function doPost(e){
 
 function json_(o){
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* The same two doors for when Apps Script serves the page itself. google.script.run calls a
+   function rather than a URL, and passes only what it can serialise, so these take text and
+   return text. The page keeps its own CSV writer: what crosses is a CSV file, not a second
+   shape for the same facts, which is the one thing these two halves agreed on from the start. */
+
+/** Everything the page draws itself from, as one string. */
+function sheetGet(){
+  return JSON.stringify({at: new Date().toISOString(), inventory: inventory()});
+}
+
+/** The page sends back the very CSV it would have written into a file, so the spreadsheet is the
+    file rather than another copy of it, and the importer is what makes writing it again safe. */
+function sheetWrite(payload){
+  const p = typeof payload === 'string' ? JSON.parse(payload) : (payload || {});
+  if(!p.csv || !String(p.csv).trim()) throw new Error('Nothing to save');
+  const rep = importCsvText(p.csv, p.label || 'the Film Stock page');
+  keepStorage_(p.locations);
+  return JSON.stringify({ok: true, holdings: rep.batchesOut, films: rep.films,
+                         locations: rep.locations, at: new Date().toISOString()});
+}
+
+/** Which place is the cold one is the sheet's own fact and not a column in the CSV, so a save from
+    the page puts the roster's classes back on afterwards instead of resetting every one to room. */
+function keepStorage_(roster){
+  if(!Array.isArray(roster) || !roster.length) return;
+  const wanted = new Map(roster.filter(l => l && l.name).map(l => [l.name, l.storage || 'room']));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try{
+    const m = readModel_();
+    let changed = false;
+    m.locations.forEach(l => { const w = wanted.get(l.name);
+      if(w && (l.storage || 'room') !== w){ applyOp(m, {action: 'setStorage', name: l.name, storage: w}); changed = true; } });
+    if(changed) writeModel_(m);
+  } finally { lock.releaseLock(); }
 }
 
 /* ============================================================
