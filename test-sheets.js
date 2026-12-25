@@ -281,6 +281,25 @@ ok('re-running Setup leaves the locations alone', (() => {
   const after = api.inventory().locations;
   return after.length === 3 && after.find(l => l.name === 'Shelf').storage === 'cold';
 })(), api.inventory().locations);
+
+/* ---------- a run with no UI: the editor's Run button, the API, any trigger ----------
+   Real Apps Script throws `Cannot call SpreadsheetApp.getUi() from this context`, which is what
+   setup() died on in the editor. getUi() above always handed back a UI, so no test could see it. */
+const uiWas = SpreadsheetApp.getUi;
+const alertsBefore = alerts.length;
+api.setup();
+ok('setup() still alerts when there is a UI to alert',
+   alerts.length > alertsBefore && /Tabs ready/.test(alerts[alerts.length - 1]), alerts.length - alertsBefore);
+SpreadsheetApp.getUi = () => { throw new Error('Cannot call SpreadsheetApp.getUi() from this context.'); };
+let headless = {done: true, err: ''};
+try { api.setup(); } catch(e){ headless.done = false; headless.err = String(e && e.message || e); }
+let a1msg = '';
+try { api.importFromA1(); } catch(e){ a1msg = String(e && e.message || e); }
+SpreadsheetApp.getUi = uiWas;
+ok('setup() finishes when there is no UI and says the same thing in the log',
+   headless.done && logs.some(l => /Tabs ready/.test(l)), headless.err || logs.slice(-1)[0]);
+ok('a headless menu import explains itself instead of crashing on the UI',
+   /Film Stock menu/.test(a1msg), a1msg);
 ok('importing your file works too, at its own size', (() => {
   api.importCsvText(csv, 'exampleFilmStock.csv');
   const inv = api.inventory();

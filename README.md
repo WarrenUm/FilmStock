@@ -271,7 +271,7 @@ It lives here as source — push it with [clasp](https://github.com/google/clasp
 | Columns the tracker does not own | Their own columns on *Film Stocks*, usable as custom fields |
 | `Total Exposures` | Dropped. It is worked out, never stored |
 
-Over the export this folder started with, it reads 76 rows into 73 holdings across 55 films and 3
+Over the export this folder started with, it reads 73 rows into 73 holdings across 55 films and 2
 locations — 82 rolls, 1,954 exposures — and **Import Report** names every row it combined, merged or
 refused. Once the prototype has written that file, the same import has nothing left to explain: the
 duplicate batches are already combined, the two `shelf` spellings are already one, the dates are

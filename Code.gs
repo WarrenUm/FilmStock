@@ -362,6 +362,18 @@ function put_(name, header, rows, firstDataRow){
    4. Menu, setup, import
    ============================================================ */
 
+/** The spreadsheet UI, or null. A run from the editor, the API or a trigger has no UI to talk to. */
+function ui_(){
+  try { return SpreadsheetApp.getUi(); } catch(e){ return null; }
+}
+
+/** Say something to whoever asked, in whatever they are looking at. Headless runs get the log. */
+function tell_(title, msg){
+  const ui = ui_();
+  if(ui){ ui.alert(title, msg, ui.ButtonSet.OK); return; }
+  Logger.log(title + ' \u2014 ' + msg);
+}
+
 function onOpen(){
   SpreadsheetApp.getUi().createMenu('Film Stock')
     .addItem('Set up the tabs', 'setup')
@@ -374,7 +386,6 @@ function onOpen(){
 
 /** Create the tabs, their headers, pick-lists and widths. Safe to re-run: it never deletes data. */
 function setup(){
-  const ui = SpreadsheetApp.getUi();
   [SHEETS.stocks, SHEETS.holdings, SHEETS.locations, SHEETS.frames, SHEETS.report].forEach(n => sheet_(n));
 
   const fsh = sheet_(SHEETS.frames);                      /* nobody should have to remember these numbers */
@@ -407,8 +418,8 @@ function setup(){
     const sh = sheet_(n);
     widths.forEach((w,i) => sh.setColumnWidth(i+1, w));
   });
-  ui.alert('Film Stock', 'Tabs ready: ' + Object.values(SHEETS).join(', ') +
-           '.\n\nNothing was deleted. Run Import CSV to load your export.', ui.ButtonSet.OK);
+  tell_('Film Stock', 'Tabs ready: ' + Object.values(SHEETS).join(', ') +
+        '.\n\nNothing was deleted. Run Import CSV to load your export.');
 }
 
 /**
@@ -447,8 +458,15 @@ function mergeLocations_(fromFile){
   return out;
 }
 
+/** Both menu imports ask you for something, so neither can run where there is no UI. */
+function uiRequired_(what){
+  const ui = ui_();
+  if(!ui) throw new Error('Run \u201c' + what + '\u201d from the Film Stock menu, with the spreadsheet open');
+  return ui;
+}
+
 function importFromDrive(){
-  const ui = SpreadsheetApp.getUi();
+  const ui = uiRequired_('Import CSV from Drive\u2026');
   const answer = ui.prompt('Import CSV', 'Name of the CSV file in Drive (for example exampleFilmStock.csv):',
                            ui.ButtonSet.OK_CANCEL);
   if(answer.getSelectedButton() !== ui.Button.OK) return;
@@ -463,7 +481,7 @@ function importFromDrive(){
 }
 
 function importFromA1(){
-  const ui = SpreadsheetApp.getUi();
+  const ui = uiRequired_('Import CSV pasted into cell A1');
   const sh = SpreadsheetApp.getActiveSheet();
   const text = sh.getRange('A1').getDisplayValue();
   if(!text || text.indexOf(',') < 0) throw new Error('Cell A1 does not hold CSV text \u2014 paste the whole file there');

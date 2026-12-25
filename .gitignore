@@ -1,5 +1,9 @@
 # scratch and tooling, never part of the app
 .scratch-*
+# which script and spreadsheet this folder deploys to — machine-local, per clasp's own docs
+.clasp.json
+# your own OAuth client for `clasp login --creds` — a credential, not app code
+oauth-client.json
 *.bak
 node_modules/
 .build/
