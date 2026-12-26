@@ -1434,10 +1434,11 @@ function renderStock(){
   const rs = sortRows(filtered());
   const zeroHidden = rows.filter(r => r.qty === 0).length;
   const rollsShown = rs.reduce((s,r)=>s+r.qty,0);
+  const typesShown = new Set(rs.map(stockKey)).size;   /* lines count rows; a film is a name + format + speed */
   const anyFilter = state.q || state.chip || Object.values(state.f).some(Boolean);
 
   const summary = `<p class="showing">
-      Showing <b>${rs.length}</b> of <b>${rows.length}</b> lines · <b>${rollsShown.toLocaleString()}</b> rolls
+      Showing <b>${rollsShown.toLocaleString()}</b> roll${rollsShown === 1 ? '' : 's'} on <b>${typesShown}</b> film type${typesShown === 1 ? '' : 's'}
       <button class="btn ghost sm" data-act="${state.instockOnly ? 'showall' : 'onlystock'}">
         ${state.instockOnly ? 'include ' + zeroHidden + ' with no stock' : 'hide lines with no stock'}</button>
       ${anyFilter ? '<button class="btn ghost sm" data-act="clearf">clear filters</button>' : ''}

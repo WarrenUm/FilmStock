@@ -749,6 +749,28 @@ ok('a save that worked stays quiet, so it cannot land on top of somebody else’
   return !!m && !/toast\(/.test(m[0]) && /sheetFailed\(/.test(m[0]) && /rep\.ok/.test(m[0]);
 })(), 'a working save says nothing; the status line says it');
 
+/* ---------- 12. the line above the stock list ----------
+   It used to count lines, which is a number only the app cares about. The template is run here rather
+   than quoted, so the words the owner asked for are the words the page draws — singular included. */
+ok('the stock summary reads rolls and film types, not lines', (() => {
+  const m = /const summary = (`<p class="showing">[\s\S]*?`);/.exec(pageSrc);
+  if(!m) return false;
+  const draw = (rolls, types) => new Function('rs', 'rows', 'rollsShown', 'typesShown', 'state',
+      'zeroHidden', 'anyFilter', 'return ' + m[1])(
+      {length: 23}, {length: 73}, rolls, types,
+      {instockOnly: false, q: '', chip: '', f: {}}, 4, false)
+    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const many = draw(82, 55), one = draw(1, 1);
+  return /^Showing 82 rolls on 55 film types/.test(many) && !/lines ·/.test(many) &&
+         /^Showing 1 roll on 1 film type/.test(one);
+})(), 'what the page draws: ' + (() => {
+  const m = /const summary = (`<p class="showing">[\s\S]*?`);/.exec(pageSrc);
+  return m ? new Function('rs', 'rows', 'rollsShown', 'typesShown', 'state', 'zeroHidden', 'anyFilter',
+      'return ' + m[1])({length: 23}, {length: 73}, 82, 55,
+      {instockOnly: false, q: '', chip: '', f: {}}, 4, false).replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ').trim() : 'no summary line found';
+})());
+
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);
 process.exit(res.some(x => x[0] === 'F') ? 1 : 0);

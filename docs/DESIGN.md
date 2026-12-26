@@ -301,7 +301,7 @@ This is a small, self-hosted inventory app for tracking film rolls.
 ### 3.1 My stock — the holdings view
 The home screen is the actual inventory: one row per *film stock × location × expiry batch*, with quantity, exposures per roll, and box ISO. "2 rolls of Kodak Gold 200 in the fridge, 2 on the shelf" is two lines, and they also roll up into one card reading *4 rolls, 2 fridge / 2 shelf*. Two defaults decide how this screen feels:
 
-- **Only lines with stock show by default.** A zero-quantity line means "I track this film but have no stock right now" — useful in the catalog, noise in the pantry. Those lines sit behind a one-tap *include the ones with no stock* link, and a **showing 34 of 73 lines · 82 rolls** readout always sits above the list, so hiding things never looks like losing things.
+- **Only lines with stock show by default.** A zero-quantity line means "I track this film but have no stock right now" — useful in the catalog, noise in the pantry. Those lines sit behind a one-tap *include the ones with no stock* link, and a **showing 82 rolls on 55 film types** readout always sits above the list, so hiding things never looks like losing things.
 - **Pinned favorites float to the top.** The ♥ on a film puts it in a **Favorites** section above the location groups, rolled up across everywhere it lives (*Kodak ProImage 100 — 9 rolls · ❄ Fridge · Shelf*) with Move and ＋add on the card. Favoriting belongs to the **film**, not the line: one tap covers every copy you own.
 
 ### 3.2 The film catalog — the reference sheet
