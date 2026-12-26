@@ -1527,10 +1527,11 @@ function renderStock(){
         </div>
       </div>`;
     }).join('');
+    const types = new Set(ls.map(stockKey)).size;   /* the film count, same basis as the line above the list */
     return `<section class="group">
       <div class="grouphead">
         <h3>${clsIcon(loc.storage)} ${esc(locName)}</h3>
-        <span class="loc-n">${rolls} roll${rolls===1?'':'s'} · ${ls.length} line${ls.length===1?'':'s'} · ${esc(loc.storage==='frozen'?'frozen':loc.storage==='cold'?'refrigerated':'room temperature')}</span>
+        <span class="loc-n">${rolls} roll${rolls===1?'':'s'} · ${types} film type${types===1?'':'s'} · ${esc(loc.storage==='frozen'?'frozen':loc.storage==='cold'?'refrigerated':'room temperature')}</span>
         <div class="spacer"></div>
       </div>${rowsHtml}</section>`;
   }).join('');

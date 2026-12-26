@@ -771,6 +771,22 @@ ok('the stock summary reads rolls and film types, not lines', (() => {
       .replace(/\s+/g, ' ').trim() : 'no summary line found';
 })());
 
+ok('the location group headers count films the same way, not lines', (() => {
+  const m = /return (`<section class="group">[\s\S]*?<\/section>`);/.exec(pageSrc);
+  if(!m) return false;
+  const draw = (rolls, types) => new Function('clsIcon', 'esc', 'loc', 'locName', 'rolls', 'types', 'rowsHtml',
+      'return ' + m[1])(() => '\u2744', s => String(s), {storage: 'cold'}, 'Fridge', rolls, types, '')
+    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const many = draw(10, 4), one = draw(1, 1);
+  return /Fridge 10 rolls \u00b7 4 film types \u00b7 refrigerated/.test(many) && !/line/.test(many) &&
+         /Fridge 1 roll \u00b7 1 film type \u00b7 refrigerated/.test(one);
+})(), (() => {
+  const m = /return (`<section class="group">[\s\S]*?<\/section>`);/.exec(pageSrc);
+  return m ? new Function('clsIcon', 'esc', 'loc', 'locName', 'rolls', 'types', 'rowsHtml', 'return ' + m[1])(
+      () => '\u2744', s => String(s), {storage: 'cold'}, 'Fridge', 10, 4, '')
+      .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : 'no group header found';
+})());
+
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);
 process.exit(res.some(x => x[0] === 'F') ? 1 : 0);
