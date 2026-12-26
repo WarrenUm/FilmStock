@@ -1,7 +1,8 @@
 # Conventions
 
-How to work in this folder. What the app does and why is in [README.md](../README.md) — that file is
-the design, don't restate it here. These are rules about the editing.
+How to work in this folder. What the app does and why is in [docs/DESIGN.md](../docs/DESIGN.md), with
+the quick start and the sheet setup in [README.md](../README.md) — those two are the design, don't
+restate it here. These are rules about the editing.
 
 ## UI copy
 

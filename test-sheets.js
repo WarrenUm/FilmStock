@@ -507,6 +507,46 @@ try{ api.sheetWrite(JSON.stringify({csv: '   '})); }catch(e){ refused = String(e
 ok('a save with nothing in it says so instead of emptying the tabs',
    /Nothing to save/.test(refused) && api.inventory().holdings.length === want.holdings, refused);
 
+/* The page's own status line, run with stubs rather than described: both README files quote these
+   sentences, so a reworded or mis-timed one should fail here and not in someone's browser. */
+const statusLine = (mode) => {
+  const m = /function updateFileUI\(\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  if(!m) return '(no updateFileUI in the page)';
+  const mk = () => ({textContent: '', dataset: {}, appendChild(){}});
+  const el = mk();
+  const els = {filestate: el, unsaved: mk(), savecsv: mk()};
+  const run = new Function('$', 'SHEET', 'sourceLabel', 'changeCount', 'fileHandle', 'savedAt',
+    'readOnlyLoad', 'downloadedAt', 'rememberedHandle', 'return ' + m[0] + ';')(
+      s => els[s.slice(1)],
+      Object.assign({on: false, busy: false, at: '', read: '', err: ''}, mode.sheet || {}),
+      mode.label || 'FilmStocks', () => mode.gone || 0, mode.file || null, mode.savedAt || '',
+      !!mode.readOnly, mode.downloadedAt || '', mode.remembered || null);
+  run();
+  return el.textContent;
+};
+ok('the status line says the spreadsheet is the file, in the page’s own words',
+   statusLine({sheet: {on: true, read: '3:50 PM'}}) === 'FilmStocks · the spreadsheet is the file · read 3:50 PM',
+   statusLine({sheet: {on: true, read: '3:50 PM'}}));
+ok('a read is never reported as a save, and a save is reported once there is one',
+   !/last saved/.test(statusLine({sheet: {on: true, read: '3:50 PM'}})) &&
+   /last saved 3:52 PM/.test(statusLine({sheet: {on: true, read: '3:50 PM', at: '3:52 PM'}})) &&
+   /· saving/.test(statusLine({sheet: {on: true, busy: true}})),
+   statusLine({sheet: {on: true, busy: true}}));
+ok('a change the sheet has not taken is counted on the line, and named when it fails',
+   /1 change not sent yet/.test(statusLine({sheet: {on: true, at: '3:52 PM'}, gone: 1})) &&
+   /could not save/.test(statusLine({sheet: {on: true, err: 'could not save to FilmStocks: offline'}})),
+   statusLine({sheet: {on: true, at: '3:52 PM'}, gone: 1}));
+ok('the four modes still read differently from each other', (() => {
+  const sheet = statusLine({sheet: {on: true, read: '3:50 PM'}});
+  const file = statusLine({file: {name: 'exampleFilmStock.csv'}, savedAt: '3:51 PM'});
+  const ro = statusLine({readOnly: true});
+  const none = statusLine({});
+  return /spreadsheet is the file/.test(sheet) && /autosaving/.test(file) &&
+         /read-only in this browser/.test(ro) && /^no file attached/.test(none) &&
+         new Set([sheet, file, ro, none]).size === 4;
+})(), [statusLine({sheet: {on: true, read: '3:50 PM'}}), statusLine({file: {}, savedAt: '3:51'}),
+       statusLine({readOnly: true}), statusLine({})]);
+
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);
 process.exit(res.some(x => x[0] === 'F') ? 1 : 0);
