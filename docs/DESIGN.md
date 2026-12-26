@@ -140,6 +140,11 @@ Two things follow from the table, and neither rewrites what you have already cou
   frame size the table has never heard of is kept exactly as written rather than snapped to the
   nearest guess, and the import says so.
 
+A third control *does* rewrite counts, and it sits in the header beside the title: pick a frame size
+there and every 120 and 220 line takes that size and the count it gives, 220 doubled. Nothing else is
+in its reach — 35mm lengths and bulk feet stay as they were — and the toast it answers with hands back
+what was there, so the whole rewrite is one click to undo.
+
 The table lives where the app's other settings live: `localStorage` for the page, a *Frame Sizes*
 tab for the spreadsheet. It reaches the CSV as a `Frame` column, written only when some line has
 one, so a number can still be explained a year later. Removing a size takes the label off the lines

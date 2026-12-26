@@ -83,6 +83,8 @@
   .brand h1{font-size:1.3rem; color:var(--accent); letter-spacing:-.01em}
   .brand p{margin:3px 0 0; font-size:.65rem; color:var(--ink-2); text-transform:uppercase; letter-spacing:.09em; font-weight:700}
   .spacer{flex:1}
+  .fsel{display:flex; align-items:center; gap:8px; font-size:.78rem; color:var(--ink-2)}
+  #frameswitch{max-width:236px}
 
   /* ---------- buttons (USPS .button--primary: blue block, inverts on hover) ---------- */
   .btn{
@@ -203,6 +205,8 @@
     .row .fav{grid-area:fav} .row .qty{grid-area:qty} .row .nmbox{grid-area:nm; min-width:0}
     .row .badges{grid-area:bd; justify-content:flex-start; min-width:0} .row .acts{grid-area:ac; flex-wrap:wrap}
     .brand p, .bar.util .ut-hint, .bar.util .ut-file, .bar.util .spacer{display:none}
+    .fsel .fsel-label{display:none}
+    .bar{flex-wrap:wrap}      /* the switch joins this row, so at phone width the row has to bend */
     .bar.util{justify-content:flex-end; gap:6px 14px}
     .cat{grid-template-columns:auto 1fr auto}
     .cat .badges{grid-column:1 / -1}
@@ -363,6 +367,9 @@
         <p>prototype — <span id="rollcount">0</span> rolls in <span id="loccount">0</span> locations</p>
       </div>
     </div>
+    <label class="fsel" for="frameswitch"><span class="fsel-label" aria-hidden="true">Frame size</span>
+      <select id="frameswitch" aria-label="Frame size to set on every 120 and 220 line"></select>
+    </label>
     <div class="spacer"></div>
     <button class="btn primary" id="addfilm"><span class="icon">＋</span> Add film</button>
   </div>
@@ -750,10 +757,17 @@ function resetFrames(){ frames = FRAME_DEFAULT.map((f, i) => ({id: 'F' + (i + 1)
                         nextFrame = frames.length + 1; saveFrames(); }
 function adoptFrames(t){                            /* a remembered table wins over the defaults */
   if(!Array.isArray(t) || !t.length) return;
-  frames = t.filter(x => x && String(x.name || '').trim() && expOn120(x) >= 1)
-            .map(x => ({id: String(x.id || ''), name: String(x.name).trim(), exp120: expOn120(x)}))
-            .filter(x => x.id);
-  nextFrame = 1 + Math.max(0, ...frames.map(x => parseInt(String(x.id).replace(/\D/g, ''), 10) || 0));
+  const out = [], seen = new Set();
+  /* The sheet's table has no ids — ids are the page's own idea — so a row arriving without one still
+     has to be given one, or adopting the sheet's table would silently empty the page's. */
+  t.forEach(x => {
+    if(!x || !String(x.name || '').trim() || expOn120(x) < 1) return;
+    const k = normFrameText(x.name); if(seen.has(k)) return; seen.add(k);
+    out.push({id: String(x.id || '') || 'F' + (out.length + 1), name: String(x.name).trim(), exp120: expOn120(x)});
+  });
+  if(!out.length) return;
+  frames = out;
+  nextFrame = 1 + Math.max(0, ...out.map(x => parseInt(String(x.id).replace(/\D/g, ''), 10) || 0));
   saveFrames();
 }
 function ensureFrame(name, len, fmt){               /* a file may name a size this table has never seen */
@@ -763,6 +777,35 @@ function ensureFrame(name, len, fmt){               /* a file may name a size th
   const f = {id: 'F' + (nextFrame++), name: String(name).trim(), exp120: per120};
   frames.push(f); saveFrames();
   return f.id;
+}
+
+/* The header's frame-size switch. Choosing a size rewrites every 120 and 220 line to the number that
+   size gives, 220 doubled because doubling is what a 220 roll is. The toast hands the old numbers
+   back, because one pull of a select should not leave a decision you have to remember and undo by
+   hand. Lines that are not 120 or 220 are not medium format and are left exactly as they were. */
+function frameSwitchOptions(){
+  const sel = $('#frameswitch'); if(!sel) return;
+  const sizes = rows.filter(r => isRollFormat(r.format) && !isBulk(r)).map(frameOf).filter(Boolean);
+  const cur = sizes.length && sizes.every(s => s === sizes[0]) ? sizes[0] : '';
+  sel.innerHTML = '<option value="">' + (sizes.length ? 'mixed' : 'no 120 or 220') + '</option>'
+                + frames.map(f => '<option value="' + f.id + '"' + (f.id === cur ? ' selected' : '') + '>'
+                                 + esc(f.name) + ' \u2014 ' + expOn120(f) + ' on 120, ' + expOn120(f) * 2 + ' on 220</option>').join('');
+}
+
+function setFrameSize(id){
+  const lines = rows.filter(r => isRollFormat(r.format) && !isBulk(r));
+  if(!lines.length){ toast('There is no 120 or 220 film here to change'); return; }
+  const back = lines.map(r => ({id: r.id, frame: r.frame, exposures: r.exposures}));
+  let n = 0;
+  lines.forEach(r => { const len = expForFrame(id, r.format);
+    if(len && (r.frame !== id || r.exposures !== len)){ r.frame = id; r.exposures = len; n++; } });
+  render();
+  if(!n){ toast('Every 120 and 220 line is already ' + frameName(id)); return; }
+  toast(frameName(id) + ' on ' + n + (n === 1 ? ' line' : ' lines') + ' \u2014 ' + expForFrame(id, '120')
+        + ' exposures on a 120 roll, ' + expForFrame(id, '220') + ' on a 220',
+        {label: 'Undo', run(){ back.forEach(b => { const r = rows.find(x => x.id === b.id);
+                                                   if(r){ r.frame = b.frame; r.exposures = b.exposures; } });
+                                    render(); toast('Those lines are back the way they were'); }});
 }
 function normExpiry(s){
   const t = String(s || '').trim();
@@ -966,7 +1009,8 @@ function sheetRows(inv){
   return (inv.holdings || []).map(h => {
     const f = films[h.stockId] || {};
     return {name: f.name || h.name || '', brand: f.brand || '', emulsion: f.emulsion || '',
-            type: f.type || 'unknown', format: f.format || '', frame: h.frame || '',
+            type: f.type || 'unknown', format: f.format || '',
+            frame: h.frame ? (frameNamed(h.frame) || {}).id || ensureFrame(h.frame, h.length, f.format) : '',
             location: h.location || 'Unassigned', exposures: h.length || 0,
             unit: h.unit === 'ft' ? 'ft' : 'exp', iso: f.iso, modIso: f.modIso || '',
             qty: h.qty || 0, expKey: h.expKey || null, expKnown: h.expKnown !== false,
@@ -981,6 +1025,16 @@ function sheetFailed(what, err){
   updateFileUI();
 }
 
+/** Apps Script does not promise google.script.run is installed by the time this script runs, and on a
+    slow container start it arrives a beat later — long enough for the first attempt to find nothing
+    and leave the page thinking it was opened as a plain file. So wait a while for the seam. Anywhere
+    it never appears, the waiting ends quietly and the page carries on with its file or its cache. */
+function waitForSheet(tries){
+  if(sheetRun()){ sheetLoad(); return; }
+  if(tries > 20) return;
+  setTimeout(() => waitForSheet(tries + 1), 250);
+}
+
 /** Read the whole collection in and adopt it, exactly as if a file had just been opened. */
 function sheetLoad(){
   const run = sheetRun();
@@ -989,6 +1043,7 @@ function sheetLoad(){
   run.withSuccessHandler(txt => {
     try{
       const inv = JSON.parse(txt).inventory;
+      adoptFrames(inv.frames);      /* the sizes first, so the lines below can name them by id */
       const rows = sheetRows(inv);
       const pinned = new Set();
       (inv.films || []).forEach(f => {
@@ -1014,8 +1069,12 @@ function sheetPush(){
     SHEET.busy = false;
     try{
       const rep = JSON.parse(txt);
+      if(!rep || rep.ok !== true) throw new Error(rep && rep.message ? rep.message : 'the sheet did not say it saved');
       setBaseline(csv); SHEET.at = nowTime(); SHEET.err = '';
-      toast(rep.holdings + ' holdings saved to FilmStocks');
+      /* No toast for a save that worked. The line above the list already says last saved 6:52 PM,
+         and a toast on every autosave lands on top of whatever you were being told: live, it arrived
+         about a second after a frame-size change and ate the Undo button with it. Failures still
+         say themselves out loud; a routine save is reported by the line that is always there. */
     }catch(e){ sheetFailed('save to', e); }
     updateFileUI();
   }).withFailureHandler(err => sheetFailed('save to', err)).sheetWrite(payload);
@@ -1620,6 +1679,7 @@ function render(){
   watchForChanges();
   renderStatsStrip();
   renderFrames();
+  frameSwitchOptions();          /* the header switch reads the sizes the lines actually have */
   if(state.tab === 'stock') renderStock();
   if(state.tab === 'locations') renderLocations();
   if(state.tab === 'catalog') renderCatalog();
@@ -1679,6 +1739,7 @@ function toast(msg, action){
     b.onclick = () => { t.classList.remove('show'); action.run(); };
     t.appendChild(b);
   }
+  t.classList.add('show');       /* without this the toast stayed at opacity 0 and no call ever showed */
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), action ? 6500 : 2600);
 }
 const rowById = id => rows.find(r => r.id === +id);
@@ -2127,6 +2188,7 @@ document.addEventListener('click', e => {
   }
 });
 $('#addfilm').onclick  = () => openAdd();
+$('#frameswitch').onchange = e => { if(e.target.value) setFrameSize(e.target.value); };
 $('#addloc').onclick   = addLocation;
 $('#newloc').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addLocation(); } });
 $('#reset').onclick    = () => {
@@ -2220,7 +2282,7 @@ window.fst = {rows: () => rows, locations: () => locations, catalog: () => catal
               frames: framesJSON, addFrameSize, delFrame, frameOf, frameName, frameGuess, frameNamed,
               expForFrame, csvText: () => csvText(), adoptCSV, openAdd, openEdit, render,
               state: () => state, warnings: () => loadNotes,
-              sheet: () => SHEET, sheetLoad, sheetSave: sheetPush};
+              sheet: () => SHEET, sheetLoad, sheetSave: sheetPush, setFrameSize};
 
 (async () => {                 /* a file handle survives a reload in Chrome/Edge; its permission does not */
   try{
@@ -2234,7 +2296,7 @@ window.fst = {rows: () => rows, locations: () => locations, catalog: () => catal
   restoreState();
   updateFileUI();
   render();
-  sheetLoad();          /* paint from the cache above, then let the sheet say what is actually true */
+  waitForSheet(0);      /* paint from the cache above, then let the sheet say what is actually true */
 })();
 </script>
 </body>

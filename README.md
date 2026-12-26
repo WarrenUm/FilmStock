@@ -157,6 +157,9 @@ Change a quantity and it goes `saving`, then `last saved 3:50 PM` — about thre
 after the last change, so a burst of taps is one write. If the round trip fails the line keeps
 counting: `1 change not sent yet`, and a toast says what the sheet answered.
 
+One control moves many lines at once: the **Frame size** selector beside the title rewrites every 120
+and 220 line to the count that size gives, and the toast that follows puts the old numbers back.
+
 What it writes is the same CSV **Save to CSV** would have written, and the importer is what receives
 it. The browser still paints itself from `localStorage` first, so the page is never blank while the
 sheet is thinking. Four consequences, all deliberate:

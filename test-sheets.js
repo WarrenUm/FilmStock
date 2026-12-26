@@ -487,7 +487,18 @@ ok('a model too big for the tab grows it to exactly header + data + spare rows',
    against this real output is what notices when one half renames a field the other half reads. */
 const pageSrc = fs.readFileSync('prototype.html', 'utf8');
 const found = /function sheetRows\(inv\)\{[\s\S]*?\n\}/.exec(pageSrc);
-const sheetRowsOf = found ? new Function('return ' + found[0])() : null;
+/* sheetRows now turns a frame *name* from the sheet into the page's frame id, so the stand-in has to
+   carry the same shipped table the page carries. */
+const normOfTest = s => String(s || '').toLowerCase().replace(/[\u00d7x*]/g, '').replace(/[\s.]/g, '').replace(/mm/g, '');
+const testFrames = new Map([['6\u00d74.5', 'F1'], ['6\u00d76', 'F2'], ['6\u00d77', 'F3'], ['6\u00d79', 'F4']]);
+const testFrameNamed = n => { const k = normOfTest(n); if(!k) return null;
+  const hit = [...testFrames].find(([name]) => normOfTest(name) === k);
+  return hit ? {id: hit[1], name: hit[0]} : null; };
+const testEnsureFrame = n => { const k = normOfTest(n); if(!k) return '';
+  const hit = testFrameNamed(n); if(hit) return hit.id;
+  const id = 'F' + (testFrames.size + 1); testFrames.set(String(n).trim(), id); return id; };
+const sheetRowsOf = found ? inv => new Function('frameNamed', 'ensureFrame', 'return ' + found[0])(
+                              testFrameNamed, testEnsureFrame)(inv) : null;
 const fromPage = JSON.stringify({csv: csv, locations: [], label: 'the Film Stock page'});
 const saved = (() => { try{ return JSON.parse(api.sheetWrite(fromPage)); }
                        catch(e){ return {threw: String(e && e.message || e)}; } })();
@@ -593,6 +604,150 @@ try{ api.openDashboard(); }catch(e){ dashMsg = String(e && e.message || e); }
 SpreadsheetApp.getUi = uiWas2;
 ok('asked from the editor with no spreadsheet open, the dashboard says where to ask',
    /Film Stock menu/.test(dashMsg), dashMsg);
+
+/* ---------- 9. the header's frame-size switch ----------
+   The function is lifted out of the page and run against lines of our own, so the rewrite and its
+   undo are checked rather than described — this is the one control that changes 23 real rows. */
+const switchMaker = (() => {
+  const m = /function setFrameSize\(id\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  if(!m) return null;
+  return new Function('rows', 'isRollFormat', 'isBulk', 'expForFrame', 'frameName', 'render', 'toast',
+                      'return ' + m[0] + ';');
+})();
+
+ok('the frame-size switch sits in the header row, between the title and the button', (() => {
+  const h1 = pageSrc.indexOf('<h1>Film Stock Tracker</h1>');
+  const sw = pageSrc.indexOf('id="frameswitch"');
+  const sp = pageSrc.indexOf('class="spacer"', sw);       /* the spacer after it, not one in another bar */
+  const add = pageSrc.indexOf('id="addfilm"', sw);
+  return h1 > 0 && sw > h1 && sw - h1 < 400 && sp > sw && add > sp;
+})(), {title: pageSrc.slice(pageSrc.indexOf('<h1>Film Stock Tracker</h1>')).slice(0, 24),
+       selectIsThatClose: pageSrc.indexOf('id="frameswitch"') - pageSrc.indexOf('<h1>Film Stock Tracker</h1>')});
+
+ok('choosing a size rewrites the 120 and 220 lines and leaves everything else alone', (() => {
+  if(!switchMaker) return false;
+  const lines = [{id: 1, format: '120', exposures: 8, frame: 'F9', qty: 2},
+                 {id: 2, format: '220', exposures: 16, frame: 'F9', qty: 1},
+                 {id: 3, format: '35mm', exposures: 36, frame: '', qty: 4},
+                 {id: 4, format: '120', unit: 'ft', exposures: 0, frame: '', qty: 3}];
+  const per = {F7: {n120: 10, n220: 20}, F9: {n120: 8, n220: 16}};
+  const names = {F7: '6\u00d77', F9: '6\u00d79'};
+  const toasts = [];
+  const setFrameSize = switchMaker(lines, f => /^(120|220)$/.test(String(f)), r => r.unit === 'ft',
+    (id, f) => per[id] ? (/^220/.test(String(f)) ? per[id].n220 : per[id].n120) : null,
+    id => names[id] || '', () => {}, (m, a) => toasts.push({m, a}));
+  setFrameSize('F7');
+  const rewrote = lines[0].exposures === 10 && lines[0].frame === 'F7' &&
+                  lines[1].exposures === 20 && lines[1].frame === 'F7';
+  const untouched = lines[2].exposures === 36 && lines[2].frame === '' &&
+                    lines[3].exposures === 0 && lines[3].frame === '';
+  const said = toasts.length === 1 && /6\u00d77 on 2 lines/.test(toasts[0].m) &&
+               /10 exposures on a 120 roll, 20 on a 220/.test(toasts[0].m);
+  if(!(rewrote && untouched && said)) return {rewrote, untouched, said, toasts};
+  toasts[0].a.run();
+  const undone = lines[0].exposures === 8 && lines[0].frame === 'F9' && lines[1].exposures === 16 &&
+                 lines[1].frame === 'F9' && toasts.length === 2;
+  return undone || {rewrote, untouched, said, undone, after: lines.slice(0, 2)};
+})());
+
+ok('a size already on every line says so and changes nothing', (() => {
+  if(!switchMaker) return false;
+  const lines = [{id: 1, format: '120', exposures: 8, frame: 'F9', qty: 2}];
+  const toasts = [];
+  const setFrameSize = switchMaker(lines, () => true, () => false, (id, f) => 8, () => '6\u00d79',
+                                   () => {}, (m, a) => toasts.push({m, a}));
+  setFrameSize('F9');
+  return toasts.length === 1 && /already/.test(toasts[0].m) && !toasts[0].a;
+})());
+
+ok('with no medium format film the switch has nothing to rewrite and says so', (() => {
+  if(!switchMaker) return false;
+  const lines = [{id: 1, format: '35mm', exposures: 36, frame: '', qty: 4}];
+  const toasts = [];
+  const setFrameSize = switchMaker(lines, f => /^(120|220)$/.test(f), () => false, () => 10,
+                                   () => '6\u00d77', () => {}, m => toasts.push({m}));
+  setFrameSize('F7');
+  return lines[0].exposures === 36 && toasts.length === 1 && /no 120 or 220/.test(toasts[0].m);
+})());
+
+/* ---------- 10. waiting for the seam ----------
+   The live run caught the page deciding there was no sheet because google.script.run had not been
+   installed yet, so the waiting is a behaviour worth pinning: it waits, it acts when the seam
+   arrives, and it gives up rather than polling a plain browser page forever. */
+const waitMaker = (() => {
+  const m = /function waitForSheet\(tries\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  if(!m) return null;
+  return new Function('sheetRun', 'sheetLoad', 'setTimeout', 'return ' + m[0] + ';');
+})();
+
+ok('the page waits for google.script.run instead of concluding there is no sheet', (() => {
+  if(!waitMaker) return false;
+  let calls = 0, loaded = 0, waits = 0;
+  const waitForSheet = waitMaker(() => (++calls >= 3 ? {run: true} : null), () => { loaded++; },
+                                 f => { waits++; f(); });
+  waitForSheet(0);
+  return loaded === 1 && calls === 3 && waits === 2;
+})(), 'seam found on the third look');
+
+ok('and it stops waiting instead of polling a page that will never have a sheet', (() => {
+  if(!waitMaker) return false;
+  let calls = 0, loaded = 0;
+  const waitForSheet = waitMaker(() => { calls++; return null; }, () => { loaded++; }, f => f());
+  waitForSheet(0);
+  return loaded === 0 && calls === 22;
+})(), 'looks made before giving up: ' + 22);
+
+ok('the first read is handed to the wait, not taken before the seam exists',
+   /waitForSheet\(0\)/.test(pageSrc) && !/render\(\);\s*\n\s*sheetLoad\(\);/.test(pageSrc));
+
+/* ---------- 11. the sheet's frame table arrives without ids ----------
+   The live run found this the hard way: the sheet's table has no ids, the page's table is keyed by
+   them, and every row was being dropped on adoption — so the header could only ever offer sizes the
+   data already used, and 6×9 disappeared the moment the data stopped using it. */
+const adoptRunner = (() => {
+  const m = /function adoptFrames\(t\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  if(!m) return null;
+  return new Function('expOn120', 'normFrameText', 'saveFrames',
+    'let frames = [], nextFrame = 1;\n' + m[0] + '\nreturn t => { adoptFrames(t); return {frames, nextFrame}; };')(
+      f => Math.max(1, parseInt(f && f.exp120, 10) || 0), normOfTest, () => {});
+})();
+
+ok('a frame table arriving without ids keeps every size and gains ids', (() => {
+  if(!adoptRunner) return false;
+  const r = adoptRunner([{name: '6\u00d74.5', exp120: 16, norm: '645'}, {name: '6\u00d76', exp120: 12, norm: '66'},
+                         {name: '6\u00d77', exp120: 10, norm: '67'},  {name: '6\u00d79', exp120: 8, norm: '69'}]);
+  return r.frames.length === 4 && r.frames.every(f => f.id && f.name && f.exp120 >= 1) &&
+         r.frames[3].name === '6\u00d79' && r.nextFrame === 5;
+})(), adoptRunner ? adoptRunner([{name: '6\u00d79', exp120: 8}]).frames : 'no adoptFrames in the page');
+
+ok('one size spelled two ways is still one size, and rows carrying ids keep them', (() => {
+  if(!adoptRunner) return false;
+  const r = adoptRunner([{id: 'F9', name: '6\u00d76', exp120: 12}, {name: '6x6', exp120: 12},
+                         {name: '   ', exp120: 12}, {name: '6\u00d712', exp120: 4}]);
+  return r.frames.length === 2 && r.frames[0].id === 'F9' && r.frames[1].name === '6\u00d712';
+})(), adoptRunner ? 'kept ' + adoptRunner([]).frames.length : 'none');
+
+ok('the header offers every size in the table, not only the sizes the data happens to use', (() => {
+  const m = /function frameSwitchOptions\(\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  if(!m) return false;
+  const sel = {innerHTML: ''};
+  const run = new Function('$', 'rows', 'frames', 'isRollFormat', 'isBulk', 'frameOf', 'esc', 'expOn120',
+                           'return ' + m[0])(
+    () => sel,
+    [{format: '120', unit: 'exp', frame: 'F3', exposures: 10}],
+    [{id: 'F1', name: '6\u00d74.5', exp120: 16}, {id: 'F2', name: '6\u00d76', exp120: 12},
+     {id: 'F3', name: '6\u00d77', exp120: 10},   {id: 'F4', name: '6\u00d79', exp120: 8}],
+    f => /^(120|220)$/.test(String(f)), r => r.unit === 'ft', r => r.frame, s => String(s),
+    f => parseInt(f && f.exp120, 10) || 0);
+  run();
+  return (sel.innerHTML.match(/<option/g) || []).length === 5 &&
+         /6\u00d74\.5/.test(sel.innerHTML) && /6\u00d79/.test(sel.innerHTML) && /selected/.test(sel.innerHTML);
+})(), 'the data is one size; the selector has to show four');
+
+ok('a save that worked stays quiet, so it cannot land on top of somebody else’s Undo', (() => {
+  const m = /function sheetPush\(\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  return !!m && !/toast\(/.test(m[0]) && /sheetFailed\(/.test(m[0]) && /rep\.ok/.test(m[0]);
+})(), 'a working save says nothing; the status line says it');
 
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);

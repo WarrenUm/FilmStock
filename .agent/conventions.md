@@ -68,3 +68,15 @@ restate it here. These are rules about the editing.
   text to the screen before.
 - Scratch test scripts get deleted when done; the folder holds only what the README's file table
   lists. Files stay `644`.
+- **A deployed version carries the manifest's `webapp` access; redeploying does not take the access
+  off the deployment.** After a live check: restore the manifest, push, cut a *new* version, then
+  redeploy that. Redeploying the version cut while the manifest said `ANYONE_ANONYMOUS` left the
+  permanent `/exec` URL readable by anyone for a quarter of an hour. `curl` giving `200` instead of
+  a `302` to `accounts.google.com` is how to catch it.
+- **The toast is one slot.** A control whose safety is its Undo must not be followed by a routine
+  success toast — the save lands about a second later and takes the button with it. Over `file://`
+  this cannot happen (there is no save), so check toast-and-undo flows against a live deployment.
+- **`google.script.run` is not promised to exist when the page's script runs.** `sheetLoad` waits for
+  it through `waitForSheet`; a page that reads it once decides there is no sheet, then quietly edits
+  its stale cache and writes nothing. A status line saying `no file attached` while the workbook
+  still changes is that bug.
