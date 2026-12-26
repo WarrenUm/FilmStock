@@ -20,6 +20,7 @@ does with a messy file, the design it grew from, the roadmap.
 **[Setting up the sheet connection](#setting-up-the-sheet-connection)** —
 [bind this folder](#1-bind-this-folder-to-a-spreadsheet) · [push and make the tabs](#2-push-the-code-and-make-the-tabs) ·
 [get the film in](#3-get-the-film-in) · [deploy](#4-deploy-it) ·
+[open it from the spreadsheet](#open-it-from-the-spreadsheet) ·
 [what the page does when it is connected](#what-the-page-does-when-it-is-connected) ·
 [checking the access](#checking-it-is-still-private)
 
@@ -132,6 +133,17 @@ Who may open it comes from `appsscript.json`, not from a flag — the manifest's
 `executeAs` and `access`, and `access` is one of `MYSELF`, `DOMAIN`, `ANYONE`, `ANYONE_ANONYMOUS`.
 This folder is left at `MYSELF`: the URL only opens for a signed-in owner. Changing it means push,
 new version, redeploy.
+
+## Open it from the spreadsheet
+
+**Film Stock ▸ Open the dashboard** puts the app in a window over your sheet — 1200×800, the same
+`prototype.html`, reading and writing this spreadsheet as you. It needs only `clasp push` and a reload
+of the spreadsheet, not a deployment, which makes it the quickest way to see a change you just made.
+Two things to expect: the sheet underneath may say *changes were made elsewhere* when the dashboard
+saves, because something outside the tab you are looking at just rewrote the rows; and browser find
+does not reach inside the window, so use the page's own search box.
+
+The deployment URL from step 4 is the same dashboard, for a full browser tab or a phone.
 
 ## What the page does when it is connected
 

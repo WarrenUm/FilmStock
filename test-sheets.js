@@ -62,9 +62,16 @@ const dv = () => { const p = new Proxy({}, {   /* any validation builder chains,
 const SpreadsheetApp = {getActiveSpreadsheet: () => SS, getUi: () => UI, newDataValidation: dv,
                         getActiveSheet: () => SS.active || SS.insertSheet('Sheet1')};
 const alerts = [];
+const menus = [], dialogs = [];
 const UI = {ButtonSet: {OK: 'ok', OK_CANCEL: 'cancel'}, Button: {OK: 'ok', CANCEL: 'cancel', YES: 'yes', NO: 'no'},
             alert: (t, m) => alerts.push(t + ': ' + m),
-            prompt: () => ({getSelectedButton: () => 'ok', getResponseText: () => UI.answer || ''})};
+            prompt: () => ({getSelectedButton: () => 'ok', getResponseText: () => UI.answer || ''}),
+            showModalDialog: (html, title) => dialogs.push({html, title}),
+            createMenu: label => { const items = []; menus.push({label, items});
+              const menu = {addItem: (caption, fn) => { items.push({caption, fn}); return menu; },
+                            addSeparator: () => { items.push({separator: true}); return menu; },
+                            addToUi: () => {}};
+              return menu; }};
 const Drive = new Map();
 const DriveApp = {getFilesByName(n){ const t = Drive.get(n); let done = false;
   return {hasNext: () => !!t && !done, next: () => { done = true; return {getName: () => n,
@@ -75,7 +82,12 @@ const LockService = {getScriptLock: () => ({waitLock(){ if(lockHeld) throw new E
                                             releaseLock(){ lockHeld = false; }})};
 const logs = [];
 const Logger = {log: (fmt, ...a) => logs.push(fmt.replace(/%s/g, () => String(a.shift())))};
-const HtmlService = {createHtmlOutputFromFile: () => { throw new Error('no such file'); },
+let pageInProject = false;      /* prototype.html is only in the script project after a clasp push */
+const HtmlService = {createHtmlOutputFromFile: n => {
+                        if(!pageInProject) throw new Error('The file with the given name, ' + n + ', does not exist.');
+                        return {fileName: n, width: 0, height: 0,
+                                setWidth(w){ this.width = w; return this; },
+                                setHeight(h){ this.height = h; return this; }}; },
                      createHtmlOutput: h => ({content: h, setTitle(){ return this; }, addMetaTag(){ return this; }})};
 const ContentService = {MimeType: {JSON: 'json'},
                         createTextOutput: t => ({body: t, setMimeType(){ return this; }})};
@@ -83,7 +95,7 @@ const ContentService = {MimeType: {JSON: 'json'},
 const src = fs.readFileSync('Code.gs', 'utf8');
 const api = new Function('SpreadsheetApp', 'DriveApp', 'LockService', 'Logger', 'HtmlService',
   'ContentService', 'Browser', src + '; return {buildImport, reportRows, readModel_, writeModel_, setup, ' +
-  'importCsvText, importFromDrive, importFromA1, refreshSummary, applyOp, inventory, sheetGet, sheetWrite, doGet, doPost, LOW_AT};'
+  'importCsvText, importFromDrive, importFromA1, refreshSummary, applyOp, inventory, sheetGet, sheetWrite, doGet, doPost, onOpen, openDashboard, LOW_AT};'
 )(SpreadsheetApp, DriveApp, LockService, Logger, HtmlService, ContentService, {});
 
 const res = [];
@@ -546,6 +558,41 @@ ok('the four modes still read differently from each other', (() => {
          new Set([sheet, file, ro, none]).size === 4;
 })(), [statusLine({sheet: {on: true, read: '3:50 PM'}}), statusLine({file: {}, savedAt: '3:51'}),
        statusLine({readOnly: true}), statusLine({})]);
+
+/* ---------- 8. opening the dashboard from the spreadsheet ---------- */
+menus.length = 0;
+api.onOpen();
+ok('the dashboard is what the menu offers first',
+   menus.length === 1 && menus[0].label === 'Film Stock' &&
+   (menus[0].items.filter(i => i.fn)[0] || {}).fn === 'openDashboard',
+   menus.length ? menus[0].items.map(i => i.caption || '\u2500') : 'no menu built');
+ok('every menu item names a function that is actually in the project',
+   menus.length === 1 && menus[0].items.filter(i => i.fn)
+     .every(i => typeof api[i.fn] === 'function'),
+   menus.length ? menus[0].items.filter(i => i.fn).map(i => i.fn + (typeof api[i.fn] === 'function' ? '' : ' MISSING')) : 'none');
+
+pageInProject = true; dialogs.length = 0;
+api.openDashboard();
+ok('the dashboard is the page itself, opened wide enough to work in', (() => {
+  const d = dialogs[0];
+  return !!d && d.html.fileName === 'prototype' && d.title === 'Film Stock Tracker' &&
+         d.html.width >= 1000 && d.html.height >= 700;
+})(), dialogs.length ? {file: dialogs[0].html.fileName, title: dialogs[0].title,
+                        size: dialogs[0].html.width + '\u00d7' + dialogs[0].html.height} : 'no dialog');
+
+pageInProject = false; alerts.length = 0; dialogs.length = 0;
+api.openDashboard();
+ok('a page that was never pushed says what to do, rather than throwing a file error',
+   dialogs.length === 0 && alerts.length === 1 && /prototype\.html/.test(alerts[0]) && /clasp/.test(alerts[0]),
+   alerts[0]);
+
+const uiWas2 = SpreadsheetApp.getUi;
+SpreadsheetApp.getUi = () => { throw new Error('Cannot call SpreadsheetApp.getUi() from this context.'); };
+let dashMsg = '';
+try{ api.openDashboard(); }catch(e){ dashMsg = String(e && e.message || e); }
+SpreadsheetApp.getUi = uiWas2;
+ok('asked from the editor with no spreadsheet open, the dashboard says where to ask',
+   /Film Stock menu/.test(dashMsg), dashMsg);
 
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);

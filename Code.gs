@@ -376,12 +376,26 @@ function tell_(title, msg){
 
 function onOpen(){
   SpreadsheetApp.getUi().createMenu('Film Stock')
+    .addItem('Open the dashboard', 'openDashboard')
+    .addSeparator()
     .addItem('Set up the tabs', 'setup')
     .addItem('Import CSV from Drive\u2026', 'importFromDrive')
     .addItem('Import CSV pasted into cell A1', 'importFromA1')
     .addSeparator()
     .addItem('Refresh the summary', 'refreshSummary')
     .addToUi();
+}
+
+/** The page, over the sheet. It finds google.script.run by itself and reads and writes this
+    spreadsheet through it, so this is the same dashboard that the deployment URL serves — there is
+    no second page built to live in a dialog, which is the only way the two stay the same. */
+function openDashboard(){
+  const ui = uiRequired_('Open the dashboard');
+  let html;
+  try{ html = HtmlService.createHtmlOutputFromFile('prototype').setWidth(1200).setHeight(800); }
+  catch(e){ tell_('Nothing to open',
+    'prototype.html is not in this Apps Script project \u2014 clasp push it, then reload the spreadsheet.'); return; }
+  ui.showModalDialog(html, 'Film Stock Tracker');
 }
 
 /** Create the tabs, their headers, pick-lists and widths. Safe to re-run: it never deletes data. */
