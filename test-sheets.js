@@ -771,21 +771,28 @@ ok('the stock summary reads rolls and film types, not lines', (() => {
       .replace(/\s+/g, ' ').trim() : 'no summary line found';
 })());
 
-ok('the location group headers count films the same way, not lines', (() => {
+ok('the location group headers count films and exposures, not lines', (() => {
   const m = /return (`<section class="group">[\s\S]*?<\/section>`);/.exec(pageSrc);
   if(!m) return false;
-  const draw = (rolls, types) => new Function('clsIcon', 'esc', 'loc', 'locName', 'rolls', 'types', 'rowsHtml',
-      'return ' + m[1])(() => '\u2744', s => String(s), {storage: 'cold'}, 'Fridge', rolls, types, '')
+  const draw = (rolls, types, exps) => new Function('clsIcon', 'esc', 'loc', 'locName', 'rolls', 'types',
+      'exps', 'rowsHtml', 'return ' + m[1])(() => '\u2744', s => String(s), {storage: 'cold'}, 'Fridge',
+      rolls, types, exps, '')
     .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  const many = draw(10, 4), one = draw(1, 1);
-  return /Fridge 10 rolls \u00b7 4 film types \u00b7 refrigerated/.test(many) && !/line/.test(many) &&
-         /Fridge 1 roll \u00b7 1 film type \u00b7 refrigerated/.test(one);
+  const many = draw(10, 4, 1240), one = draw(1, 1, 1);
+  return /Fridge 10 rolls \u00b7 4 film types \u00b7 1,240 exposures \u00b7 refrigerated/.test(many) && !/line/.test(many) &&
+         /Fridge 1 roll \u00b7 1 film type \u00b7 1 exposure \u00b7 refrigerated/.test(one);
 })(), (() => {
   const m = /return (`<section class="group">[\s\S]*?<\/section>`);/.exec(pageSrc);
-  return m ? new Function('clsIcon', 'esc', 'loc', 'locName', 'rolls', 'types', 'rowsHtml', 'return ' + m[1])(
-      () => '\u2744', s => String(s), {storage: 'cold'}, 'Fridge', 10, 4, '')
+  return m ? new Function('clsIcon', 'esc', 'loc', 'locName', 'rolls', 'types', 'exps', 'rowsHtml',
+      'return ' + m[1])(() => '\u2744', s => String(s), {storage: 'cold'}, 'Fridge', 10, 4, 1240, '')
       .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : 'no group header found';
 })());
+
+ok('the exposures a location header adds up come from canned rolls only, and feet are left out',
+   (() => {
+     const m = /const exps = ls\.reduce\(\(s,r\) => s \+ cansExp\(r\), 0\);/.exec(pageSrc);
+     return !!m;   /* cansExp is the page's own "exposures on this line if it is a canister" rule */
+   })(), 'sums cansExp over the place\u2019s lines, the rule the film cards already use');
 
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);

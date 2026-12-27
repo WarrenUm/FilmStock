@@ -1528,10 +1528,11 @@ function renderStock(){
       </div>`;
     }).join('');
     const types = new Set(ls.map(stockKey)).size;   /* the film count, same basis as the line above the list */
+    const exps = ls.reduce((s,r) => s + cansExp(r), 0);   /* bulk is feet, so it is not in here */
     return `<section class="group">
       <div class="grouphead">
         <h3>${clsIcon(loc.storage)} ${esc(locName)}</h3>
-        <span class="loc-n">${rolls} roll${rolls===1?'':'s'} · ${types} film type${types===1?'':'s'} · ${esc(loc.storage==='frozen'?'frozen':loc.storage==='cold'?'refrigerated':'room temperature')}</span>
+        <span class="loc-n">${rolls} roll${rolls===1?'':'s'} · ${types} film type${types===1?'':'s'} · <span title="exposures on the canned and ready rolls in this place; bulk film is counted in feet">${exps.toLocaleString()} exposure${exps===1?'':'s'}</span> · ${esc(loc.storage==='frozen'?'frozen':loc.storage==='cold'?'refrigerated':'room temperature')}</span>
         <div class="spacer"></div>
       </div>${rowsHtml}</section>`;
   }).join('');
