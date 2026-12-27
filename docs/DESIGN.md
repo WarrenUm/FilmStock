@@ -164,6 +164,12 @@ brand × location table. **Expiry** — past date, expiring within a year, unkno
 location. **Shopping** — running low with a **+ add** shortcut, and everything in the catalog you
 own none of.
 
+The strip counts what the list under it is showing, so a search or a chip moves every figure on it.
+Two things deliberately do not move: the line below it — where the data came from, the header's
+rolls-and-locations, the badges on the tabs — always describes the whole file, and *running low* is
+still decided for a film across every location rather than within the filter, because that is what
+the low badge on a card means.
+
 ### Dark and light mode
 
 The toggle is top right. First visit follows your operating

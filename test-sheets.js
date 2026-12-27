@@ -794,6 +794,51 @@ ok('the exposures a location header adds up come from canned rolls only, and fee
      return !!m;   /* cansExp is the page's own "exposures on this line if it is a canister" rule */
    })(), 'sums cansExp over the place\u2019s lines, the rule the film cards already use');
 
+/* ---------- 13. the strip above the tabs follows the filters ---------- */
+ok('the strip counts the lines it is handed, so a filter moves every figure', (() => {
+  const m = /function stripStats\(rs\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  if(!m) return false;
+  const run = new Function('cansExp', 'bulkFeet', 'expiry', 'isLow', 'stockKey',
+    m[0] + '\nreturn stripStats;')(
+      r => r.unit === 'ft' ? 0 : r.qty * r.exposures,
+      r => r.unit === 'ft' ? r.qty * r.exposures : 0,
+      r => r.exp, r => r.qty < 3, r => r.name);
+  const a = {qty: 2, exposures: 36, unit: 'exp', exp: 'expired', name: 'Gold',   location: 'Shelf'};
+  const b = {qty: 5, exposures: 12, unit: 'exp', exp: 'soon',    name: 'Portra', location: 'Fridge'};
+  const c = {qty: 4, exposures: 25, unit: 'ft',  exp: 'good',    name: 'HP5',    location: 'Shelf'};
+  const wide = run([a, b, c]), narrow = run([b]);
+  return wide.rolls === 11 && wide.exposures === 132 && wide.feet === 100 && wide.places === 2 &&
+         wide.expired === 2 && wide.soon === 5 && wide.low === 1 &&
+         narrow.rolls === 5 && narrow.exposures === 60 && narrow.places === 1 && narrow.soon === 5 &&
+         narrow.expired === 0 && narrow.feet === 0 && narrow.low === 0;
+})(), 'bulk feet stays out of exposures; low is still a per-film rule, not a narrowed one');
+
+ok('the strip is the filtered set; the header and the tab badges stay the whole collection', (() => {
+  const m = /function renderStatsStrip\(\)\{[\s\S]*?\n\}/.exec(pageSrc);
+  return !!m && /const shown = filtered\(\);[\s\S]*?stripStats\(shown\)/.test(m[0]) &&
+                  /const all = rows\.reduce/.test(m[0]) &&
+         /\$\('#rollcount'\)\.textContent = all;/.test(m[0]) &&
+         /\$\('#nav-stock'\)\.textContent = all;/.test(m[0]) &&
+         /RAW\.length\} lines, \$\{all\} rolls/.test(m[0]);
+})(), 'otherwise nothing on the page would still say how big the file is');
+
+ok('when the figures cover a filter, the strip says which lines it counted',
+   /stats-strip'\)\.title = anyFilter/.test(pageSrc) && /in view, not all/.test(pageSrc) &&
+   !/shown\.length === rows\.length \? ''/.test(pageSrc));
+
+ok('once a filter makes the numbers small the strip still speaks English', (() => {
+  const m = /\$\('#stats-strip'\)\.innerHTML = (`[\s\S]*?`);/.exec(pageSrc);
+  if(!m) return false;
+  const draw = s => new Function('s', 'return ' + m[1])(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const one = draw({rolls: 1, exposures: 1, feet: 1, places: 1, expired: 1, soon: 1, low: 1});
+  const many = draw({rolls: 82, exposures: 1954, feet: 0, places: 3, expired: 40, soon: 0, low: 16});
+  return /1 roll in stock/.test(one) && /1 total exposure /.test(one) && /1 foot of bulk film/.test(one) &&
+         /1 location /.test(one) && /1 expired roll /.test(one) && /1 film running low/.test(one) &&
+         !/1 (rolls|exposures|feet|locations|films)\b/.test(one) &&
+         /82 rolls in stock/.test(many) && /1,954 total exposures/.test(many) &&
+         /3 locations/.test(many) && /16 films running low/.test(many) && !/foot/.test(many);
+})(), 'the whole point of filtering is to land on one of something');
+
 console.log(res.join('\n'));
 console.log('TESTS: ' + res.length + '  FAILED: ' + res.filter(x => x[0] === 'F').length);
 process.exit(res.some(x => x[0] === 'F') ? 1 : 0);

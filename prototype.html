@@ -1373,34 +1373,57 @@ function groupBy(rs, keyFn){
   return m;
 }
 
+/*  What the strip above the tabs counts. It is a function of the lines it is handed so the strip can
+    answer the same question the list underneath it is answering: filtered, it counts the filter's
+    result, because 82 rolls in the header above 12 lines on screen is a number that reads as wrong.
+    `low` is the deliberate exception: running low is a property of a film counted across EVERY
+    location — that is what the low badge on a card means — so this counts which of the films in
+    view are low, not which are low within this filter. */
+function stripStats(rs){
+  return {
+    rolls:     rs.reduce((s,r) => s + r.qty, 0),
+    exposures: rs.reduce((s,r) => s + cansExp(r), 0),
+    feet:      rs.reduce((s,r) => s + bulkFeet(r), 0),
+    places:    new Set(rs.map(r => r.location)).size,
+    expired:   rs.filter(r => expiry(r) === 'expired').reduce((s,r) => s + r.qty, 0),
+    soon:      rs.filter(r => expiry(r) === 'soon').reduce((s,r) => s + r.qty, 0),
+    low:       new Set(rs.filter(isLow).map(stockKey)).size
+  };
+}
+
 function renderStatsStrip(){
-  const rolls = rows.reduce((s,r) => s + r.qty, 0);
-  const exposures = rows.reduce((s,r) => s + cansExp(r), 0);
-  const feet = rows.reduce((s,r) => s + bulkFeet(r), 0);
-  const expired = rows.filter(r => expiry(r)==='expired').reduce((s,r)=>s+r.qty,0);
-  const soon = rows.filter(r => expiry(r)==='soon').reduce((s,r)=>s+r.qty,0);
-  const low = new Set(rows.filter(isLow).map(stockKey)).size;
+  const shown = filtered();
+  const s = stripStats(shown);
+  const all = rows.reduce((t,r) => t + r.qty, 0);   /* the header line and the tab badges count everything */
+  const anyFilter = state.q || state.chip || Object.values(state.f).some(Boolean);
   $('#stats-strip').innerHTML = `
-    <div class="stat card"><b>${rolls}</b><span>rolls in stock</span></div>
-    <div class="stat card"><b>${exposures.toLocaleString()}</b><span>total exposures</span></div>
-    ${feet ? `<div class="stat card"><b>${feet.toLocaleString()}</b><span>feet of bulk film</span></div>` : ''}
-    <div class="stat card"><b>${locations.length}</b><span>locations</span></div>
-    <div class="stat card ${expired?'alert':''}"><b>${expired}</b><span>expired rolls</span>
-      ${expired?`<a href="#" data-jump="expired">show me</a>`:''}</div>
-    <div class="stat card ${soon?'warnb':''}"><b>${soon}</b><span>expiring within a year</span>
-      ${soon?`<a href="#" data-jump="soon">show me</a>`:''}</div>
-    <div class="stat card ${low?'warnb':''}"><b>${low}</b><span>films running low</span>
-      ${low?`<a href="#" data-jump="low">show me</a>`:''}</div>`;
+    <div class="stat card"><b>${s.rolls.toLocaleString()}</b><span>roll${s.rolls===1?'':'s'} in stock</span></div>
+    <div class="stat card"><b>${s.exposures.toLocaleString()}</b><span>total exposure${s.exposures===1?'':'s'}</span></div>
+    ${s.feet ? `<div class="stat card"><b>${s.feet.toLocaleString()}</b><span>foot${s.feet===1?'':'s'} of bulk film</span></div>` : ''}
+    <div class="stat card"><b>${s.places}</b><span>location${s.places===1?'':'s'}</span></div>
+    <div class="stat card ${s.expired?'alert':''}"><b>${s.expired}</b><span>expired roll${s.expired===1?'':'s'}</span>
+      ${s.expired?`<a href="#" data-jump="expired">show me</a>`:''}</div>
+    <div class="stat card ${s.soon?'warnb':''}"><b>${s.soon}</b><span>expiring within a year</span>
+      ${s.soon?`<a href="#" data-jump="soon">show me</a>`:''}</div>
+    <div class="stat card ${s.low?'warnb':''}"><b>${s.low}</b><span>film${s.low===1?'':'s'} running low</span>
+      ${s.low?`<a href="#" data-jump="low">show me</a>`:''}</div>`;
+  /* Only when you filtered. The default view already leaves empty lines out, and a note about
+     "lines in view" on a screen with nothing filtered reads like a warning about nothing. */
+  $('#stats-strip').title = anyFilter
+    ? `These figures count the ${shown.length} line${shown.length===1?'':'s'} in view, not all ${rows.length}.` : '';
   const gone = changeCount();
   $('#importnote').innerHTML =
-    `Data from <code>${esc(sourceLabel)}</code> — ${RAW.length} lines, ${rolls} rolls, `
+    `Data from <code>${esc(sourceLabel)}</code> — ${RAW.length} lines, ${all} rolls, `
     + `${RAW.filter(r=>!r.expKnown).length} expiry dates unreadable`
     + `${customFields.length ? `, ${customFields.length} custom field${customFields.length===1?'':'s'}` : ''}`
     + ` · ${SHEET.on ? 'autosaving into the spreadsheet' : fileHandle ? 'autosaving into the file' : readOnlyLoad ? 'read-only here \u2014 Save downloads a copy' : gone ? gone + ' change' + (gone===1?'':'s') + ' not in ' + sourceLabel : 'kept in this browser'}`
     + (loadNotes.length ? ` · <span title="${esc(loadNotes.join(' • '))}" style="text-decoration:underline dotted;cursor:help">${loadNotes.length} load note${loadNotes.length===1?'':'s'}</span>` : '');
-  $('#rollcount').textContent = rolls;
+  /*  Below the strip everything stays whole-collection on purpose. The provenance line, the header's
+      "N rolls in M locations" and the numbers on the tabs describe the file, not the filter you
+      happen to have on; if they moved too, nothing on the page would still say how big it is. */
+  $('#rollcount').textContent = all;
   $('#loccount').textContent = locations.length;
-  $('#nav-stock').textContent = rolls;
+  $('#nav-stock').textContent = all;
   $('#nav-cat').textContent = catalog().filter(c => c.qty > 0).length + '/' + catalog().length;
   $('#nav-loc').textContent = locations.length;
   $$('#chips .chip').forEach(c => {
