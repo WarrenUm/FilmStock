@@ -1,5 +1,8 @@
 # Google auth
 
+You only need this page if you want to change the code from your own computer. If you copied the two
+files into the Apps Script editor, the spreadsheet's **Film Stock** menu does everything else.
+
 This project uses **an OAuth client** to auth with Google and use clasp for deploying.
 
 1. In the [Google Cloud console](https://console.cloud.google.com/apis/credentials), create a project
@@ -50,3 +53,7 @@ clasp version "what changed"
 clasp create-deployment -V 7 -d "Film Stock page"     # first time; note the deployment id
 clasp redeploy <deploymentId> -V 8                    # every time after
 ```
+
+The page then has its own web address, ending in `/exec`. Run `clasp open-web-app <deploymentId>` to
+open it, and **Deploy → Manage deployments** in the Apps Script editor shows the same address — that is
+the one to bookmark. If the deployment id gets lost, `clasp list-deployments` prints them.

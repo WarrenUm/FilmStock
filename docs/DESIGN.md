@@ -30,7 +30,7 @@ document, so a gap means a section was dropped, not lost.
 
 - **My stock** grouped by storage location, showing only lines with film in stock by default.
 - **Favorites** — a heart on a film puts it at the top of the list.
-- **Quantity Management** (− / +) Buttons right next to eac films' name.
+- **Quantity Management** (− / +) Buttons right next to each film's name.
 - **Move film** between locations, including moving select quantities to different locations.
 - **Delete a film stock** for one film. 
 - **delete a storage location** with a prompt to move any film stored to another location.
@@ -204,7 +204,7 @@ Two buttons above the header: **Load CSV** and **Save to CSV**.
 **Whether the page can write into your folder depends on how you opened it**
 
 - **Served over http — full write access.** Run `python3 -m http.server 8000` in this folder and open
-  <http://localhost:8000/prototype.html> **Load CSV** picks the real file, the page
+  <http://localhost:8000/prototype.html>. **Load CSV** picks the real file, the page
   keeps hold of it, asks your permission once per session, and then autosaves into it silently. It
   remembers which file it was even across a restart; the permission click is the one thing that has to
   be repeated.
