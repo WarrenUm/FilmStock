@@ -1,7 +1,7 @@
 # Film Stock Tracker — the detail
 
 Everything that is not the [quick start](../README.md#quick-start) or the
-[sheet connection](../README.md#setting-up-the-sheet-connection): how the app behaves, what the
+[sheet connection](Google%20Auth%20Setup.md#setting-up-the-sheet-connection): how the app behaves, what the
 importer does with a messy file, the tabs, the API, the design document it grew from, the open
 questions and the roadmap. Design sections keep the numbers they had when this was a separate goals
 document, so a gap means a section was dropped, not lost.
@@ -215,7 +215,7 @@ Two buttons above the header: **Load CSV** and **Save to CSV**.
 
 The status line tells you which of these you are in: `autosaving`, `read-only in this browser`,
 `no file attached` — or, when Apps Script serves the page, `the spreadsheet is the file`. See
-[setting up the sheet connection](../README.md#setting-up-the-sheet-connection).
+[setting up the sheet connection](Google%20Auth%20Setup.md#setting-up-the-sheet-connection).
 
 Writing the file is also when the cleanup becomes permanent: duplicate batches come back as one
 line, `shelf` becomes `Shelf`, `1989` stays `1989`, and `1.2005` is written as `01/2005`. One thing
@@ -522,7 +522,7 @@ In build order: the data, then the transport, then the safety net.
 
 - [x] **Wire the page to the sheet** — the page loads the live collection and writes the whole CSV
       back through the importer, so the spreadsheet is the file rather than a copy of it. See
-      [setting up the sheet connection](../README.md#setting-up-the-sheet-connection)
+      [setting up the sheet connection](Google%20Auth%20Setup.md#setting-up-the-sheet-connection)
 - [x] **Run it against a live spreadsheet** — 73 rows imported into the real workbook, the menu
       dialogs and Drive reads all run for real, and a `+` in the deployed page moved a holding from 2
       rolls to 3 and back again, read out of the tabs afterwards
@@ -538,14 +538,16 @@ In build order: the data, then the transport, then the safety net.
 | File | What it is |
 |---|---|
 | `prototype.html` | The app. Open this. Everything is in here — styles, data, logic. |
-| `README.md` | The front door: what this is, the quick start, the Google auth, the sheet connection. |
+| `README.md` | The front door: what this is, the picture of it, the quick start. |
 | `docs/DESIGN.md` | This file: how the app behaves, the design it is testing, the roadmap. |
+| `docs/Google Auth Setup.md` | The clasp route in: your own OAuth client, binding this folder to a spreadsheet, pushing, making the tabs, deploying. |
 | `exampleFilmStock.csv` | The store. **Load CSV** reads it; **Save to CSV** rewrites it in the app's own settled shape — 76 export rows become 73 lines once duplicate batches combine. |
 | `Code.gs` | The Google Sheets side: tabs, importer, operations, `doGet` / `doPost`. Its `put_` sizes each tab from the data, so saving twice adds no rows. |
 | `appsscript.json` | Apps Script manifest. |
 | `.claspignore` | What stays out of the pushed Apps Script project. |
+| `.gitignore` | What stays out of git: the two files below, plus scratch and tooling. |
 | `test-sheets.js` | `node test-sheets.js` — runs `Code.gs` over a messy fixture and over the CSV above, with the CSV's expected numbers recomputed from the file itself. Its stand-in spreadsheet models tab row growth, which is how the 99-a-save bloat was caught. |
 | `docs/filmstock-main.png` | The picture at the top of the README: the My stock tab in dark mode, shot in a headless browser at 1280 wide. |
 | `.agent/conventions.md` | House rules for editing this folder — UI copy, code, and how to test. |
 | `.clasp.json` | Stays on your machine, out of git: this folder's binding — script id, spreadsheet id, `rootDir`. |
-| `oauth-client.json` | Stays on your machine, out of git, `chmod 600`: your own Desktop OAuth client. See [the Google auth](../README.md#the-google-auth). |
+| `oauth-client.json` | Stays on your machine, out of git, `chmod 600`: your own Desktop OAuth client. See [Google auth](Google%20Auth%20Setup.md#google-auth). |

@@ -1,4 +1,4 @@
-## Google auth
+# Google auth
 
 This project uses **an OAuth client** to auth with Google and use clasp for deploying.
 
@@ -7,7 +7,8 @@ This project uses **an OAuth client** to auth with Google and use clasp for depl
    a **test user**.
 2. *Credentials → Create credentials → OAuth client ID*, type **Desktop app**, create it,
    **Download JSON**.
-3. Save that file in the project folder as `oauth-client.json`.
+3. Save that file in the project folder as `oauth-client.json` and tighten it: `chmod 600 oauth-client.json`.
+   It holds a secret, so it is gitignored — as is `.clasp.json` below.
 4. Run `clasp login --creds oauth-client.json` in your terminal. Click allow on the browser window that opens. 
 5. `clasp show-authorized-user` to see who you are, `clasp open-api-console` if a call says an API is
    off — the Apps Script API has to be enabled for the project. Enable it in the Apps Script API settings in the browser.
@@ -40,7 +41,7 @@ Open the spreadsheet, reload, and choose **Film Stock ▸ Set up the tabs**. Tha
 *Holdings*, *Locations*, *Frame Sizes* and *Import Report* with headers, widths, frozen header rows
 and pick-lists.
 
-## 4. Deploy it
+## 3. Deploy it
 
 The `/exec` URL is what serves the page, and it only ever serves a saved **version**:
 

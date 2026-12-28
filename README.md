@@ -7,3 +7,5 @@ A film stock tracker based on Apps Script. It uses google sheets to store film i
 # Quick start
 
 Copy the Code.gs and prototype.html file into the Apps Script project in your spreadsheet. Reload the spreadsheet and confirm any authorizations. In the FilmStock menu, click Set up the Tabs. You may import existing info directly into the sheets if you want. Click Open the Dashboard from the same menu to show the Film Stock Tracker interface.
+
+That route is copy and paste. To work from this folder with clasp instead — your own OAuth client, this folder's binding to the spreadsheet, pushing, versions and deployments — see [Google Auth Setup](docs/Google%20Auth%20Setup.md).
