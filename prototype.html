@@ -1035,8 +1035,9 @@ function waitForSheet(tries){
   setTimeout(() => waitForSheet(tries + 1), 250);
 }
 
-/** Read the whole collection in and adopt it, exactly as if a file had just been opened. */
-function sheetLoad(){
+/** Read the whole collection in and adopt it, exactly as if a file had just been opened.
+    `done` runs once the workbook's copy is on screen — Reset is the only caller that cares. */
+function sheetLoad(done){
   const run = sheetRun();
   if(!run) return;
   SHEET.on = true;
@@ -1055,6 +1056,7 @@ function sheetLoad(){
                inv.locations, inv.frames, true);
       SHEET.read = nowTime(); SHEET.err = '';
       updateFileUI();
+      if(done) done();
     }catch(e){ sheetFailed('read from', e); }
   }).withFailureHandler(err => sheetFailed('read from', err)).sheetGet();
 }
@@ -1123,6 +1125,11 @@ function updateFileUI(){
     if(save.textContent.replace(/\d+$/,'') !== label) save.textContent = label;
     if(badge) save.appendChild(badge);
   }
+  /* Both buttons act on a file on disk. Once the workbook is the file neither is a thing you can
+     do — Save would hand you a downloaded copy of data the sheet already has — so they come off
+     the bar rather than sitting there meaning something else. updateFileUI runs on every state
+     change, including the sheet arriving a moment after boot, so this is where they belong. */
+  ['#loadcsv', '#savecsv'].forEach(id => { const b = $(id); if(b) b.hidden = SHEET.on; });
 }
 /* ---- File System Access API, with a download fallback everywhere else ---- */
 const IDB = {
@@ -2219,12 +2226,15 @@ $('#addloc').onclick   = addLocation;
 $('#newloc').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addLocation(); } });
 $('#reset').onclick    = () => {
   const gone = changeCount();
-  $('#ask-title').textContent = fileHandle ? 'Re-read ' + fileHandle.name + ' from disk?'
-                                           : 'Reset to the copy in this page?';
-  $('#ask-sub').textContent   = fileHandle
-    ? 'The file wins; anything not saved into it is undone.' + (gone ? ' ' + gone + ' change' + (gone === 1 ? '' : 's') + ' in this browser go with it.' : '')
+  /* Two things can win a Reset: an attached file, or the workbook. Only when neither is in
+     charge does the button mean what the word Reset means — undo what this page did. */
+  const wins = fileHandle ? fileHandle.name + ' from disk' : SHEET.on ? 'the spreadsheet' : '';
+  $('#ask-title').textContent = wins ? 'Re-read ' + wins + '?'
+                                     : 'Reset to the copy in this page?';
+  $('#ask-sub').textContent   = wins
+    ? 'The ' + (SHEET.on ? 'spreadsheet' : 'file') + ' wins; anything not saved into it is undone.' + (gone ? ' ' + gone + ' change' + (gone === 1 ? '' : 's') + ' in this browser go with it.' : '')
     : 'Every edit, move, custom field and added location in this browser is undone. Nothing is written to the CSV.';
-  $('#ask-go').textContent = fileHandle ? 'Re-read' : 'Reset';
+  $('#ask-go').textContent = wins ? 'Re-read' : 'Reset';
   $('#dlg-ask').returnValue = '';
   $('#dlg-ask').showModal();
 };
@@ -2232,6 +2242,11 @@ $('#dlg-ask').addEventListener('close', () => { if($('#dlg-ask').returnValue ===
 async function doReset(){
   try{ localStorage.removeItem('fst-state'); localStorage.removeItem('fst-locs'); localStorage.removeItem('fst-frames'); }catch(e){}
   resetFrames();
+  if(SHEET.on){                                    /* the workbook wins, exactly as a file would */
+    sheetLoad(() => { const n = rows.length;
+      toast('Re-read the spreadsheet \u2014 ' + n + ' line' + (n === 1 ? '' : 's') + ', local changes undone'); });
+    return;
+  }
   if(fileHandle){                                  /* an attached file wins: re-read it from disk */
     try{
       const p = adoptCSV(await (await fileHandle.getFile()).text(), fileHandle.name, null, null, true);

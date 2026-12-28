@@ -186,9 +186,8 @@ then lets the spreadsheet say what is actually true. The spreadsheet has the las
 open at once means whichever saved last is the collection — one person at a time. See
 [when it is attached to the spreadsheet](#when-it-is-attached-to-the-spreadsheet).
 
-**Reset** (↺) empties this window's copy and puts the demo collection back on the screen, the copy that
-ships inside the page. Your spreadsheet is untouched by it — reload the window and your own film comes
-back.
+**Reset** (↺) throws away whatever this window was still holding that the workbook had not been told about,
+then re-reads the spreadsheet. Nothing you own is lost by it: what comes back is the workbook's own copy.
 
 **Undo** on a toast puts back a line you deleted. Toasts share a single slot, so use it before the next
 thing you do.
