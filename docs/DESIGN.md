@@ -168,41 +168,41 @@ remembered.
 
 ## Where your work is saved
 
-Three places, and the status line at the top always names the one you are in: `autosaving`,
-`read-only in this browser`, `no file attached`, or `the spreadsheet is the file`.
+Opened from **Film Stock ▸ Open the dashboard** the page has one store: your spreadsheet. The line above
+the list says so — `the spreadsheet is the file` — and there is nothing to press afterwards. A change
+travels to the workbook on its own about three-quarters of a second after you make it, and when it lands
+the line reads `last saved 6:52 PM`. A save that worked makes no announcement, because that line is the
+announcement.
 
-| What you do | Where it lands |
+| The line says | What it means |
 |---|---|
-| Change anything | Into this browser's own memory at once — quantities, moves, splits, adds, deletes, edits, your own fields, favourites, locations and their storage types, the theme, the frame table. Reload and it is exactly as you left it. |
-| **Save to CSV** | Into `exampleFilmStock.csv`, now. The badge beside the button counts the lines that differ from the file — gone, new or changed — not the number of taps you made. |
-| Nothing, after a change | If a file is attached, the change is written into it by itself about three-quarters of a second later. |
+| `the spreadsheet is the file` | Safe: the workbook is what you are looking at. Before anything has been written it says `read 6:51 PM` where it would say `last saved`. |
+| `saving` | It is writing right now. |
+| `3 changes not sent yet` | Three lines are still held in this window — not three taps, three lines that differ from the workbook. Give it a moment before closing: reloading drops what never got sent. |
+| `no file attached` | The workbook has not answered yet. It clears by itself; if it stays, the page is not reaching the spreadsheet. |
 
-**Whether the page can write into your folder depends on how you opened it:**
+**This window also keeps a copy of its own** so the next one opens fast: it paints from that copy first,
+then lets the spreadsheet say what is actually true. The spreadsheet has the last word, and two windows
+open at once means whichever saved last is the collection — one person at a time. See
+[when it is attached to the spreadsheet](#when-it-is-attached-to-the-spreadsheet).
 
-- **Double-clicked from disk, or in Firefox.** No browser lets a page write into its own folder from a
-  `file://` address, and Firefox has no way to write files at all. **Save to CSV** then downloads a new
-  `exampleFilmStock.csv` and you drop it over the old one. The browser still keeps your work between
-  visits.
-- **Served over http — full write access.** Run `python3 -m http.server 8000` in this folder and open
-  <http://localhost:8000/prototype.html>. **Load CSV** picks the real file, the page keeps hold of it,
-  asks your permission once per session, then saves into it silently — and remembers which file it was
-  even across a restart.
-- **Served by Apps Script.** The line says `the spreadsheet is the file`; see
-  [when it is attached to the spreadsheet](#when-it-is-attached-to-the-spreadsheet).
+**Reset** (↺) empties this window's copy and puts the demo collection back on the screen, the copy that
+ships inside the page. Your spreadsheet is untouched by it — reload the window and your own film comes
+back.
 
-**Reset** (↺) asks first: with a file attached it says the file wins, and with none it says every browser
-edit, move, field and added location is about to be undone. **Undo** on a toast puts back a line you
-deleted.
+**Undo** on a toast puts back a line you deleted. Toasts share a single slot, so use it before the next
+thing you do.
 
-Saving is also when the tidying becomes permanent: duplicate batches come back as one line, `shelf`
-becomes `Shelf`, `1989` stays `1989`, `1.2005` is written `01/2005`. One loss to know about — a date the
-page could not read is written as blank, so `06/200` disappears rather than being kept as written. Fix
-those in the file if you want the original kept.
+What you type is tidied on the way into the workbook — two batches of the same film combine, `shelf`
+becomes `Shelf` — which is why saving the same thing twice changes nothing the second time. One thing to
+watch: a date the page cannot read goes in blank, so `06/200` arrives as *no date* rather than as the odd
+text you typed. See [getting your list in](#getting-your-list-in).
 
 ## Getting your list in
 
-Import from the **Film Stock** menu, or with **Load CSV** in the page. A messy file is normal, and this is
-what becomes of it:
+Both ways in are on the **Film Stock** menu — **Import CSV from Drive…**, which asks for the name of a CSV
+already in your Drive, and **Import CSV pasted into cell A1**, which wants the whole file in that one cell
+of the tab you are on. A messy file is normal, and this is what becomes of it:
 
 | What your file says | What you end up with |
 |---|---|
@@ -217,9 +217,9 @@ what becomes of it:
 
 Over the export this folder started with that is 73 rows into 73 batches across 55 films and 2 locations —
 82 rolls, 1,954 exposures — and **Import Report** names everything it had to interpret. Once the page has
-written that file, importing it again has nothing left to explain: the duplicate batches are already one,
-the two `shelf` spellings already merged, the dates already in order. That is the point of the page and the
-spreadsheet following the same rules.
+saved into the workbook, importing that same film again has nothing left to explain: the duplicate batches
+are already one, the two `shelf` spellings already merged, the dates already in order. That is the point of
+the page and the spreadsheet following the same rules.
 
 ## When it is attached to the spreadsheet
 
@@ -371,7 +371,7 @@ In build order: the data, then the wiring, then the safety net.
 | `README.md` | The front door: what this is, the picture of it, the quick start. |
 | `docs/DESIGN.md` | This file: how it behaves, why it works that way, and the roadmap. For whoever uses and edits it, not only whoever built it. |
 | `docs/Google Auth Setup.md` | The clasp route in: your own OAuth client, binding this folder to a spreadsheet, pushing, making the tabs, deploying. |
-| `exampleFilmStock.csv` | The store. **Load CSV** reads it; **Save to CSV** rewrites it in the app's own settled shape — 76 export rows become 73 lines once duplicate batches combine. |
+| `exampleFilmStock.csv` | A CSV of the collection: what **Import CSV from Drive…** reads, and the copy baked into `prototype.html` as the starting collection — 76 export rows become 73 lines once duplicate batches combine. Not the live store; opened from the spreadsheet, the workbook is. |
 | `Code.gs` | The Google Sheets side: tabs, importer, operations, `doGet` / `doPost`. Its `put_` sizes each tab from the data, so saving twice adds no rows. |
 | `appsscript.json` | Apps Script manifest. |
 | `.claspignore` | What stays out of the pushed Apps Script project. |
